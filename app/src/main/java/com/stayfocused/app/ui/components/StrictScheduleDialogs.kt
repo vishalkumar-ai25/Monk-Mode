@@ -1,9 +1,9 @@
 package com.stayfocused.app.ui.components
 
 import android.app.Activity
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.ClipboardManager
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -19,15 +19,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
@@ -43,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -69,17 +73,10 @@ import com.stayfocused.app.data.local.entities.StrictScheduleEntity
 import com.stayfocused.app.domain.ChallengeQuote
 import com.stayfocused.app.domain.RandomTextChallengeEngine
 import com.stayfocused.app.domain.RandomTextVerificationResult
-import com.stayfocused.app.ui.theme.MonkCard
-import com.stayfocused.app.ui.theme.MonkCardAlt
-import com.stayfocused.app.ui.theme.MonkDanger
-import com.stayfocused.app.ui.theme.MonkEmber
-import com.stayfocused.app.ui.theme.MonkInk
-import com.stayfocused.app.ui.theme.MonkLine
-import com.stayfocused.app.ui.theme.MonkMuted
-import com.stayfocused.app.ui.theme.MonkSage
-import com.stayfocused.app.ui.theme.MonkText
-
+import java.util.Locale
 import com.stayfocused.app.ui.TimeFormatter
+import com.stayfocused.app.ui.designsystem.MonkSegmentedControl
+import com.stayfocused.app.ui.theme.MonkTheme
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -87,7 +84,7 @@ import java.time.ZonedDateTime
 
 /**
  * Dialog for interactive on-demand arming of Strict Mode with multi-day presets
- * and an exact expiration date & time picker matching the original Stay Focused UX.
+ * and an exact expiration date & time picker.
  */
 @Composable
 fun ArmStrictSessionDialog(
@@ -95,12 +92,11 @@ fun ArmStrictSessionDialog(
     onDismiss: () -> Unit,
     onArm: (targetEndTimeMs: Long, profileId: Long, challenge: String) -> Unit
 ) {
-    val context = LocalContext.current
+    val colors = MonkTheme.colors
     val zoneId = remember { ZoneId.systemDefault() }
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Presets, 1: Expiration Time
 
-    // Preset options (hours & multi-day commitments)
     val hourOptions = listOf(30L to "30m", 60L to "1h", 120L to "2h", 240L to "4h", 480L to "8h", 720L to "12h")
     val dayOptions = listOf(
         1L to "1 day",
@@ -114,11 +110,10 @@ fun ArmStrictSessionDialog(
         90L to "90 days"
     )
 
-    var selectedPresetMinutes by remember { mutableLongStateOf(120L) } // default 2h
+    var selectedPresetMinutes by remember { mutableLongStateOf(120L) }
 
-    // Expiration date/time picker state
     val currentZdt = remember { ZonedDateTime.now(zoneId) }
-    var selectedDayOffset by remember { mutableIntStateOf(1) } // 0=Today, 1=Tomorrow, 7=In a week
+    var selectedDayOffset by remember { mutableIntStateOf(1) }
     var expirationHour by remember { mutableIntStateOf(currentZdt.hour) }
     var expirationMinute by remember { mutableIntStateOf((currentZdt.minute / 5) * 5) }
 
@@ -134,7 +129,6 @@ fun ArmStrictSessionDialog(
             val zdt = ZonedDateTime.of(targetDate, targetTime, zoneId)
             val computedMs = zdt.toInstant().toEpochMilli()
             if (computedMs <= System.currentTimeMillis()) {
-                // If computed time is in the past (e.g. today earlier hour), push to at least 15 mins from now
                 System.currentTimeMillis() + 15 * 60 * 1000L
             } else {
                 computedMs
@@ -147,63 +141,31 @@ fun ArmStrictSessionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MonkCard,
+        containerColor = colors.card,
+        shape = RoundedCornerShape(22.dp),
         title = {
             Text(
                 text = "Arm Strict Mode",
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                color = MonkText
+                style = MaterialTheme.typography.headlineSmall,
+                color = colors.text
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Mode Toggle Tabs (Presets vs Expiration Time)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MonkCardAlt, RoundedCornerShape(10.dp))
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .background(if (selectedTab == 0) MonkEmber else Color.Transparent, RoundedCornerShape(8.dp))
-                            .clickable { selectedTab = 0 }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Duration Presets",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selectedTab == 0) MonkInk else MonkMuted
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .background(if (selectedTab == 1) MonkEmber else Color.Transparent, RoundedCornerShape(8.dp))
-                            .clickable { selectedTab = 1 }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Expiration Time",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selectedTab == 1) MonkInk else MonkMuted
-                        )
-                    }
-                }
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MonkSegmentedControl(
+                    options = listOf("Duration", "Exact End"),
+                    selectedIndex = selectedTab,
+                    onSelect = { selectedTab = it }
+                )
 
                 if (selectedTab == 0) {
-                    // TAB 0: PRESET CHIPS
                     Text(
-                        text = "Hours:",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, color = MonkMuted)
+                        text = "Hours",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.muted
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -214,27 +176,28 @@ fun ArmStrictSessionDialog(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .background(if (isSelected) MonkEmber else MonkCardAlt, RoundedCornerShape(8.dp))
-                                    .border(1.dp, if (isSelected) MonkEmber else MonkLine, RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) colors.ember else colors.cardAlt)
+                                    .border(1.dp, if (isSelected) colors.ember else colors.line, RoundedCornerShape(10.dp))
                                     .clickable { selectedPresetMinutes = minutes }
-                                    .padding(vertical = 6.dp),
+                                    .padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) MonkInk else MonkText
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSelected) colors.onAccent else colors.text
                                 )
                             }
                         }
                     }
 
                     Text(
-                        text = "Multi-Day Commitments:",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, color = MonkMuted)
+                        text = "Multi-Day Commitments",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.muted
                     )
-                    // Row 1: 1d, 2d, 7d, 15d
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -245,61 +208,62 @@ fun ArmStrictSessionDialog(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .background(if (isSelected) MonkSage else MonkCardAlt, RoundedCornerShape(8.dp))
-                                    .border(1.dp, if (isSelected) MonkSage else MonkLine, RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) colors.sage else colors.cardAlt)
+                                    .border(1.dp, if (isSelected) colors.sage else colors.line, RoundedCornerShape(10.dp))
                                     .clickable { selectedPresetMinutes = minutes }
-                                    .padding(vertical = 6.dp),
+                                    .padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) MonkInk else MonkText
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSelected) colors.onAccent else colors.text
                                 )
                             }
                         }
                     }
-                    // Row 2: 30d, 45d, 60d, 75d, 90d
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        dayOptions.drop(4).forEach { (days, label) ->
+                        dayOptions.drop(4).forEach { (days, _) ->
                             val minutes = days * 1440L
                             val isSelected = selectedPresetMinutes == minutes
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .background(if (isSelected) MonkSage else MonkCardAlt, RoundedCornerShape(8.dp))
-                                    .border(1.dp, if (isSelected) MonkSage else MonkLine, RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) colors.sage else colors.cardAlt)
+                                    .border(1.dp, if (isSelected) colors.sage else colors.line, RoundedCornerShape(10.dp))
                                     .clickable { selectedPresetMinutes = minutes }
-                                    .padding(vertical = 6.dp),
+                                    .padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "${days}d",
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) MonkInk else MonkText
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSelected) colors.onAccent else colors.text
                                 )
                             }
                         }
                     }
                 } else {
-                    // TAB 1: EXACT EXPIRATION TIME PICKER
                     Text(
-                        text = "Target Date:",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, color = MonkMuted)
+                        text = "Target Date",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.muted
                     )
                     val quickDates = listOf(
                         0 to "Today",
                         1 to "Tomorrow",
-                        2 to "+2 days",
-                        7 to "+7 days",
-                        15 to "+15 days",
-                        30 to "+30 days",
-                        90 to "+90 days"
+                        2 to "+2d",
+                        7 to "+7d",
+                        15 to "+15d",
+                        30 to "+30d",
+                        90 to "+90d"
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -310,17 +274,18 @@ fun ArmStrictSessionDialog(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .background(if (isSelected) MonkEmber else MonkCardAlt, RoundedCornerShape(8.dp))
-                                    .border(1.dp, if (isSelected) MonkEmber else MonkLine, RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) colors.ember else colors.cardAlt)
+                                    .border(1.dp, if (isSelected) colors.ember else colors.line, RoundedCornerShape(10.dp))
                                     .clickable { selectedDayOffset = offset }
-                                    .padding(vertical = 6.dp),
+                                    .padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) MonkInk else MonkText
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSelected) colors.onAccent else colors.text
                                 )
                             }
                         }
@@ -334,131 +299,133 @@ fun ArmStrictSessionDialog(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .background(if (isSelected) MonkEmber else MonkCardAlt, RoundedCornerShape(8.dp))
-                                    .border(1.dp, if (isSelected) MonkEmber else MonkLine, RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) colors.ember else colors.cardAlt)
+                                    .border(1.dp, if (isSelected) colors.ember else colors.line, RoundedCornerShape(10.dp))
                                     .clickable { selectedDayOffset = offset }
-                                    .padding(vertical = 6.dp),
+                                    .padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = label,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) MonkInk else MonkText
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isSelected) colors.onAccent else colors.text
                                 )
                             }
                         }
                     }
 
                     Text(
-                        text = "Target Time (24h):",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, color = MonkMuted)
+                        text = "Target Time (24h)",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.muted
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Hour Selector
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .background(MonkCardAlt, RoundedCornerShape(8.dp))
-                                .border(1.dp, MonkLine, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.cardAlt)
+                                .border(1.dp, colors.line, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "-",
+                                text = "−",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
-                                color = MonkEmber,
+                                color = colors.ember,
                                 modifier = Modifier.clickable { expirationHour = (expirationHour - 1 + 24) % 24 }
                             )
                             Text(
-                                text = String.format("%02d hr", expirationHour),
-                                fontWeight = FontWeight.Bold,
+                                text = String.format(Locale.getDefault(), "%02d hr", expirationHour),
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
-                                color = MonkText
+                                color = colors.text
                             )
                             Text(
                                 text = "+",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
-                                color = MonkEmber,
+                                color = colors.ember,
                                 modifier = Modifier.clickable { expirationHour = (expirationHour + 1) % 24 }
                             )
                         }
 
-                        // Minute Selector
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .background(MonkCardAlt, RoundedCornerShape(8.dp))
-                                .border(1.dp, MonkLine, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colors.cardAlt)
+                                .border(1.dp, colors.line, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "-",
+                                text = "−",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
-                                color = MonkEmber,
+                                color = colors.ember,
                                 modifier = Modifier.clickable { expirationMinute = (expirationMinute - 5 + 60) % 60 }
                             )
                             Text(
-                                text = String.format("%02d min", expirationMinute),
-                                fontWeight = FontWeight.Bold,
+                                text = String.format(Locale.getDefault(), "%02d min", expirationMinute),
+                                fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
-                                color = MonkText
+                                color = colors.text
                             )
                             Text(
                                 text = "+",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 16.sp,
-                                color = MonkEmber,
+                                color = colors.ember,
                                 modifier = Modifier.clickable { expirationMinute = (expirationMinute + 5) % 60 }
                             )
                         }
                     }
                 }
 
-                // Dynamic Expiration Preview Box
-                Box(
+                // Expiration Preview
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MonkCardAlt, RoundedCornerShape(10.dp))
-                        .border(1.dp, MonkEmber.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
-                        .padding(10.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.emberDim)
+                        .border(1.dp, colors.ember.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(12.dp)
                 ) {
-                    Column {
-                        Text(
-                            text = "Strict Mode will automatically deactivate at:",
-                            fontSize = 11.sp,
-                            color = MonkMuted
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = TimeFormatter.formatExactDateTime(calculatedTargetEndTimeMs, zoneId),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MonkEmber
-                        )
-                        val remainingMs = maxOf(0L, calculatedTargetEndTimeMs - System.currentTimeMillis())
-                        Text(
-                            text = "${TimeFormatter.formatRemainingTime(remainingMs)} remaining",
-                            fontSize = 11.sp,
-                            color = MonkSage
-                        )
-                    }
+                    Text(
+                        text = "Deactivates automatically at",
+                        fontSize = 11.sp,
+                        color = colors.muted
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = TimeFormatter.formatExactDateTime(calculatedTargetEndTimeMs, zoneId),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.ember
+                    )
+                    val remainingMs = maxOf(0L, calculatedTargetEndTimeMs - System.currentTimeMillis())
+                    Text(
+                        text = "${TimeFormatter.formatRemainingTime(remainingMs)} remaining",
+                        fontSize = 11.sp,
+                        color = colors.sage
+                    )
                 }
 
                 if (profiles.isNotEmpty()) {
                     Text(
-                        text = "Focus Profile to lock:",
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, color = MonkText)
+                        text = "Focus Profile to lock",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.text
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         profiles.forEach { profile ->
@@ -471,18 +438,22 @@ fun ArmStrictSessionDialog(
                                 RadioButton(
                                     selected = selectedProfileId == profile.id,
                                     onClick = { selectedProfileId = profile.id },
-                                    colors = RadioButtonDefaults.colors(selectedColor = MonkEmber, unselectedColor = MonkMuted)
+                                    colors = RadioButtonDefaults.colors(
+                                        selectedColor = colors.ember,
+                                        unselectedColor = colors.muted
+                                    )
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(text = profile.name, color = MonkText, fontSize = 13.sp)
+                                Text(text = profile.name, color = colors.text, fontSize = 13.sp)
                             }
                         }
                     }
                 }
 
                 Text(
-                    text = "Deactivation Challenge:",
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, color = MonkText)
+                    text = "Deactivation Challenge",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.text
                 )
 
                 val challenges = listOf(
@@ -502,10 +473,13 @@ fun ArmStrictSessionDialog(
                             RadioButton(
                                 selected = selectedChallenge == type,
                                 onClick = { selectedChallenge = type },
-                                colors = RadioButtonDefaults.colors(selectedColor = MonkEmber, unselectedColor = MonkMuted)
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = colors.ember,
+                                    unselectedColor = colors.muted
+                                )
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = label, color = MonkText, fontSize = 12.sp)
+                            Text(text = label, color = colors.text, fontSize = 12.sp)
                         }
                     }
                 }
@@ -514,14 +488,18 @@ fun ArmStrictSessionDialog(
         confirmButton = {
             Button(
                 onClick = { onArm(calculatedTargetEndTimeMs, selectedProfileId, selectedChallenge) },
-                colors = ButtonDefaults.buttonColors(containerColor = MonkEmber, contentColor = MonkInk)
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.ember,
+                    contentColor = colors.onAccent
+                )
             ) {
-                Text("Arm Strict Mode")
+                Text("Arm Strict Mode", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = MonkMuted)
+                Text("Cancel", color = colors.muted)
             }
         }
     )
@@ -537,7 +515,6 @@ private class NoPasteTextToolbar(private val base: TextToolbar) : TextToolbar {
         onCutRequested: (() -> Unit)?,
         onSelectAllRequested: (() -> Unit)?
     ) {
-        // Omit onPasteRequested so Paste is stripped from context menus
         base.showMenu(rect, onCopyRequested, null, onCutRequested, onSelectAllRequested)
     }
 }
@@ -553,8 +530,8 @@ private fun Context.findActivity(): Activity? {
 
 /**
  * Hardened Dialog for typing a Stoic quote challenge to disarm Strict Mode.
- * Protected with FLAG_SECURE (display buffer blacking), Compose semantics clearing (anti-assist scraping),
- * NoPasteTextToolbar context menu stripping, shortcut key interception, and keystroke cadence telemetry.
+ * Protected with FLAG_SECURE, Compose semantics clearing, NoPasteTextToolbar,
+ * shortcut key interception, and keystroke cadence telemetry.
  */
 @Composable
 fun RandomTextChallengeDialog(
@@ -562,13 +539,13 @@ fun RandomTextChallengeDialog(
     onDismiss: () -> Unit,
     onSuccess: () -> Unit
 ) {
+    val colors = MonkTheme.colors
     val context = LocalContext.current
     val engine = remember { RandomTextChallengeEngine() }
     val startTimeMs = remember { System.currentTimeMillis() }
     var userInput by remember { mutableStateOf("") }
     var keystrokeCount by remember { mutableIntStateOf(0) }
 
-    // Host Window FLAG_SECURE enforcement (covers screenshots, 3-finger swipe, and screen recording)
     DisposableEffect(Unit) {
         val activity = context.findActivity()
         val window = activity?.window
@@ -587,47 +564,48 @@ fun RandomTextChallengeDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        containerColor = MonkCard,
+        containerColor = colors.card,
+        shape = RoundedCornerShape(22.dp),
         title = {
             Text(
                 text = "Stoic Reflection Challenge",
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                color = MonkText
+                style = MaterialTheme.typography.headlineSmall,
+                color = colors.text
             )
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Type the stoic phrase verbatim to break dopamine cravings and confirm intentional disarm:",
-                    style = MaterialTheme.typography.bodySmall.copy(color = MonkMuted)
+                    text = "Type the phrase verbatim to confirm intentional disarm:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted
                 )
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MonkCardAlt, RoundedCornerShape(10.dp))
-                        .border(1.dp, MonkLine, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.cardAlt)
+                        .border(1.dp, colors.line, RoundedCornerShape(12.dp))
                         .padding(14.dp)
                 ) {
                     Column {
-                        // Semantics Shield: Zero accessibility text exposure + DisableSelection
                         DisableSelection {
                             Text(
                                 text = "\"${quote.text}\"",
                                 fontFamily = FontFamily.Serif,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = MonkEmber,
+                                color = colors.ember,
                                 modifier = Modifier.clearAndSetSemantics { }
                             )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         DisableSelection {
                             Text(
-                                text = "- ${quote.author}",
+                                text = "— ${quote.author}",
                                 fontSize = 12.sp,
-                                color = MonkMuted,
+                                color = colors.muted,
                                 modifier = Modifier
                                     .align(Alignment.End)
                                     .clearAndSetSemantics { }
@@ -643,11 +621,10 @@ fun RandomTextChallengeDialog(
                             keystrokeCount++
                             userInput = newValue
                         },
-                        label = { Text("Type quote here", color = MonkMuted) },
+                        label = { Text("Type quote here", color = colors.muted) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .onPreviewKeyEvent { event ->
-                                // Intercept Ctrl+V and Shift+Insert hardware shortcuts
                                 if (event.type == KeyEventType.KeyDown) {
                                     val isCtrlV = event.key == Key.V && event.isCtrlPressed
                                     val isShiftInsert = event.key == Key.Insert && event.isShiftPressed
@@ -658,10 +635,17 @@ fun RandomTextChallengeDialog(
                                 }
                                 false
                             },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colors.ember,
+                            unfocusedBorderColor = colors.line,
+                            focusedTextColor = colors.text,
+                            unfocusedTextColor = colors.text,
+                            cursorColor = colors.ember
+                        ),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Text,
-                            autoCorrect = false,
+                            autoCorrectEnabled = false,
                             capitalization = KeyboardCapitalization.None
                         )
                     )
@@ -684,9 +668,7 @@ fun RandomTextChallengeDialog(
                         clipboardText = clipText
                     )
                     when (result) {
-                        is RandomTextVerificationResult.Success -> {
-                            onSuccess()
-                        }
+                        is RandomTextVerificationResult.Success -> onSuccess()
                         is RandomTextVerificationResult.PasteDetected -> {
                             Toast.makeText(context, "Pasting or automated input detected! Please type the words mindfully.", Toast.LENGTH_SHORT).show()
                         }
@@ -695,14 +677,15 @@ fun RandomTextChallengeDialog(
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = MonkSage, contentColor = MonkInk)
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.sage, contentColor = colors.onAccent)
             ) {
-                Text("Verify & Disarm")
+                Text("Verify & Disarm", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Keep Strict Mode", color = MonkMuted)
+                Text("Keep Strict Mode", color = colors.muted)
             }
         }
     )
@@ -718,14 +701,15 @@ fun ScheduleConfigDialog(
     onDismiss: () -> Unit,
     onSave: (StrictScheduleEntity) -> Unit
 ) {
+    val colors = MonkTheme.colors
     val context = LocalContext.current
     var name by remember { mutableStateOf(initialSchedule?.name ?: "Workday Focus") }
-    var daysMask by remember { mutableIntStateOf(initialSchedule?.daysOfWeekMask ?: 31) } // Default Mon-Fri
+    var daysMask by remember { mutableIntStateOf(initialSchedule?.daysOfWeekMask ?: 31) }
     var startTimeText by remember {
-        mutableStateOf(String.format("%02d:%02d", (initialSchedule?.startMinuteOfDay ?: 540) / 60, (initialSchedule?.startMinuteOfDay ?: 540) % 60))
+        mutableStateOf(String.format(Locale.getDefault(), "%02d:%02d", (initialSchedule?.startMinuteOfDay ?: 540) / 60, (initialSchedule?.startMinuteOfDay ?: 540) % 60))
     }
     var endTimeText by remember {
-        mutableStateOf(String.format("%02d:%02d", (initialSchedule?.endMinuteOfDay ?: 1020) / 60, (initialSchedule?.endMinuteOfDay ?: 1020) % 60))
+        mutableStateOf(String.format(Locale.getDefault(), "%02d:%02d", (initialSchedule?.endMinuteOfDay ?: 1020) / 60, (initialSchedule?.endMinuteOfDay ?: 1020) % 60))
     }
     var profileId by remember { mutableLongStateOf(initialSchedule?.profileId ?: profiles.firstOrNull()?.id ?: 1L) }
     var deactivationChallenge by remember { mutableStateOf(initialSchedule?.deactivationChallenge ?: "EXPIRATION_ONLY") }
@@ -734,28 +718,40 @@ fun ScheduleConfigDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MonkCard,
+        containerColor = colors.card,
+        shape = RoundedCornerShape(22.dp),
         title = {
             Text(
                 text = if (initialSchedule == null) "Add Focus Schedule" else "Edit Focus Schedule",
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-                color = MonkText
+                style = MaterialTheme.typography.headlineSmall,
+                color = colors.text
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Schedule Name", color = MonkMuted) },
+                    label = { Text("Schedule Name", color = colors.muted) },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = colors.ember,
+                        unfocusedBorderColor = colors.line,
+                        focusedTextColor = colors.text,
+                        unfocusedTextColor = colors.text,
+                        cursorColor = colors.ember
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 Text(
-                    text = "Active Days:",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = MonkText)
+                    text = "Active Days",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.text
                 )
 
                 Row(
@@ -769,8 +765,9 @@ fun ScheduleConfigDialog(
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
-                                .background(if (isSelected) MonkSage else MonkCardAlt, CircleShape)
-                                .border(1.dp, if (isSelected) MonkSage else MonkLine, CircleShape)
+                                .clip(CircleShape)
+                                .background(if (isSelected) colors.sage else colors.cardAlt)
+                                .border(1.dp, if (isSelected) colors.sage else colors.line, CircleShape)
                                 .clickable {
                                     daysMask = if (isSelected) daysMask and bit.inv() else daysMask or bit
                                 },
@@ -780,15 +777,16 @@ fun ScheduleConfigDialog(
                                 text = dayLetter,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = if (isSelected) MonkInk else MonkMuted
+                                color = if (isSelected) colors.onAccent else colors.muted
                             )
                         }
                     }
                 }
 
                 Text(
-                    text = "Time Window:",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = MonkText)
+                    text = "Time Window",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.text
                 )
 
                 Row(
@@ -797,30 +795,45 @@ fun ScheduleConfigDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Start (HH:MM)", fontSize = 11.sp, color = MonkMuted)
+                        Text("Start (HH:MM)", fontSize = 11.sp, color = colors.muted)
                         OutlinedTextField(
                             value = startTimeText,
                             onValueChange = { startTimeText = it },
-                            singleLine = true
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.ember,
+                                unfocusedBorderColor = colors.line,
+                                focusedTextColor = colors.text,
+                                unfocusedTextColor = colors.text
+                            )
                         )
                     }
 
-                    Text("to", color = MonkMuted, modifier = Modifier.padding(top = 16.dp))
+                    Text("to", color = colors.muted, modifier = Modifier.padding(top = 16.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("End (HH:MM)", fontSize = 11.sp, color = MonkMuted)
+                        Text("End (HH:MM)", fontSize = 11.sp, color = colors.muted)
                         OutlinedTextField(
                             value = endTimeText,
                             onValueChange = { endTimeText = it },
-                            singleLine = true
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = colors.ember,
+                                unfocusedBorderColor = colors.line,
+                                focusedTextColor = colors.text,
+                                unfocusedTextColor = colors.text
+                            )
                         )
                     }
                 }
 
                 if (profiles.isNotEmpty()) {
                     Text(
-                        text = "Focus Profile:",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = MonkText)
+                        text = "Focus Profile",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.text
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -831,8 +844,9 @@ fun ScheduleConfigDialog(
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .background(if (isSelected) MonkEmber else MonkCardAlt, RoundedCornerShape(8.dp))
-                                    .border(1.dp, if (isSelected) MonkEmber else MonkLine, RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSelected) colors.ember else colors.cardAlt)
+                                    .border(1.dp, if (isSelected) colors.ember else colors.line, RoundedCornerShape(10.dp))
                                     .clickable { profileId = profile.id }
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
@@ -841,7 +855,7 @@ fun ScheduleConfigDialog(
                                     text = profile.name,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (isSelected) MonkInk else MonkText
+                                    color = if (isSelected) colors.onAccent else colors.text
                                 )
                             }
                         }
@@ -849,14 +863,15 @@ fun ScheduleConfigDialog(
                 }
 
                 Text(
-                    text = "Deactivation Challenge:",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = MonkText)
+                    text = "Deactivation Challenge",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.text
                 )
 
                 val challenges = listOf(
                     "EXPIRATION_ONLY" to "Timer Only",
                     "COOL_DOWN" to "24h Delay",
-                    "RANDOM_TEXT" to "Quote Challenge"
+                    "RANDOM_TEXT" to "Quote"
                 )
 
                 Row(
@@ -868,8 +883,9 @@ fun ScheduleConfigDialog(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .background(if (isSelected) MonkEmber else MonkCardAlt, RoundedCornerShape(8.dp))
-                                .border(1.dp, if (isSelected) MonkEmber else MonkLine, RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) colors.ember else colors.cardAlt)
+                                .border(1.dp, if (isSelected) colors.ember else colors.line, RoundedCornerShape(10.dp))
                                 .clickable { deactivationChallenge = type }
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
@@ -878,7 +894,7 @@ fun ScheduleConfigDialog(
                                 text = label,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isSelected) MonkInk else MonkText
+                                color = if (isSelected) colors.onAccent else colors.text
                             )
                         }
                     }
@@ -931,14 +947,15 @@ fun ScheduleConfigDialog(
                     )
                     onSave(entity)
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = MonkSage, contentColor = MonkInk)
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.sage, contentColor = colors.onAccent)
             ) {
-                Text("Save Schedule")
+                Text("Save Schedule", fontWeight = FontWeight.SemiBold)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = MonkMuted)
+                Text("Cancel", color = colors.muted)
             }
         }
     )

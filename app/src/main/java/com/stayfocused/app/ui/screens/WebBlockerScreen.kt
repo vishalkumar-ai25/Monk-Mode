@@ -1,6 +1,7 @@
 package com.stayfocused.app.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,13 +23,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -42,29 +47,27 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stayfocused.app.data.local.StayFocusedDatabase
+import com.stayfocused.app.data.local.dao.BlockedDomainDao
 import com.stayfocused.app.data.local.entities.BlockedDomainEntity
 import com.stayfocused.app.data.local.entities.BlockedKeywordEntity
 import com.stayfocused.app.data.local.entities.BlockedUrlPathEntity
 import com.stayfocused.app.data.local.entities.BrowsingHistoryEntity
 import com.stayfocused.app.domain.BrowserUrlBarRegistry
+import com.stayfocused.app.ui.designsystem.MonkCardTone
+import com.stayfocused.app.ui.designsystem.MonkEmptyState
+import com.stayfocused.app.ui.designsystem.MonkScreenHeader
+import com.stayfocused.app.ui.designsystem.MonkSectionHeader
+import com.stayfocused.app.ui.designsystem.MonkStatusPill
+import com.stayfocused.app.ui.designsystem.MonkSurfaceCard
 import com.stayfocused.app.ui.onboarding.PrivateDnsNoticeHelper
-import com.stayfocused.app.ui.theme.MonkCard
-import com.stayfocused.app.ui.theme.MonkCardAlt
-import com.stayfocused.app.ui.theme.MonkDanger
-import com.stayfocused.app.ui.theme.MonkEmber
-import com.stayfocused.app.ui.theme.MonkEmberDim
-import com.stayfocused.app.ui.theme.MonkInk
-import com.stayfocused.app.ui.theme.MonkLine
-import com.stayfocused.app.ui.theme.MonkMuted
-import com.stayfocused.app.ui.theme.MonkSage
-import com.stayfocused.app.ui.theme.MonkText
+import com.stayfocused.app.ui.theme.MonkTheme
 import com.stayfocused.app.util.ProtectionPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -88,6 +91,7 @@ fun WebBlockerScreen(
     onToggleVpn: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = MonkTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefs = remember { ProtectionPreferences(context) }
@@ -107,90 +111,66 @@ fun WebBlockerScreen(
     val isStrictModeActive = activeStrictSession != null && activeStrictSession?.isActive == true
 
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header
         item {
-            Column {
-                Text(
-                    text = "Web Blocker",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Bold,
-                        color = MonkText
+            MonkScreenHeader(
+                title = "Web Blocker",
+                subtitle = "Filter distracting domains, URL paths, and search keywords",
+                trailing = {
+                    MonkStatusPill(
+                        text = if (isVpnRunning) "Active" else "Paused",
+                        accentColor = if (isVpnRunning) colors.sage else colors.muted,
+                        containerColor = if (isVpnRunning) colors.sageDim else colors.cardAlt
                     )
-                )
-                Text(
-                    text = "DNS NXDOMAIN Proxy  •  DOM URL Inspector  •  Aho-Corasick Trie",
-                    style = MaterialTheme.typography.bodySmall.copy(color = MonkMuted)
-                )
-            }
+                }
+            )
         }
 
-        // VPN Engine Status Card — flat
+        // VPN Engine Status Card
         item {
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isVpnRunning) MonkSage.copy(alpha = 0.08f) else MonkCard
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, if (isVpnRunning) MonkSage.copy(alpha = 0.4f) else MonkLine, RoundedCornerShape(18.dp))
+            MonkSurfaceCard(
+                tone = if (isVpnRunning) MonkCardTone.Sage else MonkCardTone.Default,
+                contentPadding = 16.dp
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .background(
-                                        color = if (isVpnRunning) MonkSage else MonkMuted,
-                                        shape = CircleShape
-                                    )
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = if (isVpnRunning) "DNS Filtering Active" else "DNS Blocker Paused",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MonkText
-                                    )
-                                )
-                                Text(
-                                    text = if (isVpnRunning) "Narrow route: 10.0.0.2/32 active" else "Tap button to start local proxy",
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        color = if (isVpnRunning) MonkSage else MonkMuted,
-                                        fontSize = 11.sp
-                                    )
-                                )
-                            }
-                        }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isVpnRunning) "Local DNS Shield Active" else "Local DNS Shield Paused",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (isVpnRunning) "Filtering blocked domains across all browsers" else "Tap Start to enable on-device website blocking",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isVpnRunning) colors.sage else colors.muted
+                        )
+                    }
 
-                        Button(
-                            onClick = onToggleVpn,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isVpnRunning) MonkDanger else MonkEmber,
-                                contentColor = MonkInk
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(if (isVpnRunning) "Stop" else "Start")
-                        }
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Button(
+                        onClick = onToggleVpn,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isVpnRunning) colors.danger else colors.ember,
+                            contentColor = colors.onAccent
+                        ),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(if (isVpnRunning) "Stop" else "Start", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
 
-        // Segmented Tab Row
+        // Pill Tab Strip
         item {
             Row(
                 modifier = Modifier
@@ -198,7 +178,7 @@ fun WebBlockerScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                WebBlockerTab.values().forEach { tab ->
+                WebBlockerTab.entries.forEach { tab ->
                     val isSelected = selectedTab == tab
                     val badgeCount = when (tab) {
                         WebBlockerTab.DOMAINS -> blockedDomains.size
@@ -208,47 +188,38 @@ fun WebBlockerScreen(
                         WebBlockerTab.HISTORY -> browsingHistory.size
                     }
 
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .background(
-                                color = if (isSelected) MonkEmber else MonkCard,
-                                shape = RoundedCornerShape(12.dp)
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) MonkEmber else MonkLine,
-                                shape = RoundedCornerShape(12.dp)
-                            )
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (isSelected) colors.ember else colors.card)
+                            .border(1.dp, if (isSelected) colors.ember else colors.line, RoundedCornerShape(999.dp))
                             .clickable { selectedTab = tab }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = tab.label,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) MonkInk else MonkText
-                                )
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isSelected) colors.onAccent else colors.text
                             )
-                            if (badgeCount > 0 && tab != WebBlockerTab.ADULT) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .background(
-                                            color = if (isSelected) MonkInk.copy(alpha = 0.2f) else MonkCardAlt,
-                                            shape = CircleShape
-                                        )
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = badgeCount.toString(),
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isSelected) MonkInk else MonkMuted
-                                        )
+                        )
+                        if (badgeCount > 0 && tab != WebBlockerTab.ADULT) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .background(
+                                        color = if (isSelected) colors.onAccent.copy(alpha = 0.2f) else colors.cardAlt,
+                                        shape = CircleShape
                                     )
-                                }
+                                    .padding(horizontal = 6.dp, vertical = 1.dp)
+                            ) {
+                                Text(
+                                    text = badgeCount.toString(),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) colors.onAccent else colors.muted
+                                )
                             }
                         }
                     }
@@ -256,111 +227,138 @@ fun WebBlockerScreen(
             }
         }
 
-        // Tab Content
         when (selectedTab) {
             WebBlockerTab.DOMAINS -> {
-                // Add Domain Card
                 item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MonkCard),
-                        modifier = Modifier.border(1.dp, MonkLine, RoundedCornerShape(18.dp))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Block a Website Domain",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MonkText
+                    MonkSurfaceCard {
+                        Text(
+                            text = "Block a Domain",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text
+                        )
+                        Text(
+                            text = "Blocks the domain across browsers and embedded WebViews.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = customDomainInput,
+                                onValueChange = { customDomainInput = it },
+                                placeholder = { Text("e.g. reddit.com", color = colors.muted) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = colors.ember,
+                                    unfocusedBorderColor = colors.line,
+                                    focusedTextColor = colors.text,
+                                    unfocusedTextColor = colors.text,
+                                    cursorColor = colors.ember
                                 )
                             )
-                            Text(
-                                text = "Blocks domain resolution across all apps via local DNS proxy.",
-                                style = MaterialTheme.typography.bodySmall.copy(color = MonkMuted, fontSize = 11.sp)
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Button(
+                                onClick = {
+                                    val sanitized = sanitizeDomain(customDomainInput)
+                                    if (BlockedDomainDao.isValidDomain(sanitized)) {
+                                        addDomain(database, scope, context, sanitized)
+                                        customDomainInput = ""
+                                    } else {
+                                        Toast.makeText(context, "Enter a valid domain (e.g. reddit.com)", Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.ember, contentColor = colors.onAccent)
                             ) {
-                                OutlinedTextField(
-                                    value = customDomainInput,
-                                    onValueChange = { customDomainInput = it },
-                                    label = { Text("Domain (e.g. reddit.com)", color = MonkMuted) },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                Button(
-                                    onClick = {
-                                        val sanitized = sanitizeDomain(customDomainInput)
-                                        if (sanitized.isNotEmpty()) {
-                                            addDomain(database, scope, context, sanitized)
-                                            customDomainInput = ""
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = MonkEmber, contentColor = MonkInk)
+                                Text("Block", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Quick presets",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.muted
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val websitePresets = listOf(
+                                "youtube.com", "instagram.com", "reddit.com",
+                                "x.com", "tiktok.com", "facebook.com", "netflix.com"
+                            )
+                            websitePresets.forEach { domain ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(colors.cardAlt)
+                                        .border(1.dp, colors.line, RoundedCornerShape(999.dp))
+                                        .clickable { addDomain(database, scope, context, domain) }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text("Block")
+                                    Text(
+                                        text = domain,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colors.ember,
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                // Private DNS Advisory Card
+                // Private DNS Advisory
                 item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MonkEmberDim.copy(alpha = 0.25f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, MonkEmber.copy(alpha = 0.3f), RoundedCornerShape(18.dp))
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "Private DNS Advisory",
-                                fontWeight = FontWeight.SemiBold,
-                                color = MonkEmber,
-                                fontSize = 13.sp
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "If Android Private DNS is enabled, encrypted DoT (port 853) may bypass the local VPN. Set Private DNS to 'Off' for 100% domain blocking.",
-                                fontSize = 11.sp,
-                                color = MonkText.copy(alpha = 0.8f)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    context.startActivity(PrivateDnsNoticeHelper.createPrivateDnsSettingsIntent())
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, MonkEmber.copy(alpha = 0.5f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MonkEmber)
-                            ) {
-                                Text("Open Android Private DNS Settings", fontSize = 12.sp)
-                            }
+                    MonkSurfaceCard(tone = MonkCardTone.Tonal, contentPadding = 16.dp) {
+                        Text(
+                            text = "Private DNS Advisory",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.text
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Android Private DNS can bypass local DNS filtering. Set Private DNS to Off for reliable blocking.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { context.startActivity(PrivateDnsNoticeHelper.createPrivateDnsSettingsIntent()) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, colors.line),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.ember)
+                        ) {
+                            Text("Open Private DNS Settings", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
 
                 item {
-                    Text(
-                        text = "Blocked Domains (${blockedDomains.size})",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            color = MonkText
-                        )
+                    MonkSectionHeader(
+                        title = "Blocked Domains",
+                        trailing = { Text("${blockedDomains.size}", style = MaterialTheme.typography.labelMedium, color = colors.muted) }
                     )
                 }
 
                 if (blockedDomains.isEmpty()) {
                     item {
-                        EmptyStateCard("No websites blocked yet.", "Add a domain above to block distracting websites.")
+                        MonkEmptyState(
+                            icon = Icons.Default.Public,
+                            title = "No websites blocked yet",
+                            subtitle = "Add a domain above to block distracting websites."
+                        )
                     }
                 } else {
                     items(blockedDomains, key = { it.domain }) { domainEntity ->
@@ -393,83 +391,82 @@ fun WebBlockerScreen(
             }
 
             WebBlockerTab.PATHS -> {
-                // Add URL Path Card
                 item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MonkCard),
-                        modifier = Modifier.border(1.dp, MonkLine, RoundedCornerShape(18.dp))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Surgical URL Path Blocker",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MonkText
+                    MonkSurfaceCard {
+                        Text(
+                            text = "URL Path Blocker",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text
+                        )
+                        Text(
+                            text = "Blocks specific paths (e.g. reddit.com/r/all) while keeping the rest of the site open.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = customPathInput,
+                                onValueChange = { customPathInput = it },
+                                placeholder = { Text("e.g. /r/all or site.com/feed", color = colors.muted) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = colors.ember,
+                                    unfocusedBorderColor = colors.line,
+                                    focusedTextColor = colors.text,
+                                    unfocusedTextColor = colors.text,
+                                    cursorColor = colors.ember
                                 )
                             )
-                            Text(
-                                text = "Blocks specific URL paths (e.g. reddit.com/r/all) while keeping useful sections of the site accessible. Zero page content scraping.",
-                                style = MaterialTheme.typography.bodySmall.copy(color = MonkMuted, fontSize = 11.sp)
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = customPathInput,
-                                    onValueChange = { customPathInput = it },
-                                    label = { Text("Path (e.g. /r/all or site.com/feed)", color = MonkMuted) },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                Button(
-                                    onClick = {
-                                        val trimmed = customPathInput.trim()
-                                        if (trimmed.isNotEmpty()) {
-                                            scope.launch(Dispatchers.IO) {
-                                                database.blockedUrlPathDao().insertUrlPath(
-                                                    BlockedUrlPathEntity(pathPattern = trimmed, isBlocked = true)
-                                                )
-                                                withContext(Dispatchers.Main) {
-                                                    Toast.makeText(context, "Added path: $trimmed", Toast.LENGTH_SHORT).show()
-                                                    customPathInput = ""
-                                                }
+                            Button(
+                                onClick = {
+                                    val trimmed = customPathInput.trim()
+                                    if (trimmed.isNotEmpty()) {
+                                        scope.launch(Dispatchers.IO) {
+                                            database.blockedUrlPathDao().insertUrlPath(
+                                                BlockedUrlPathEntity(pathPattern = trimmed, isBlocked = true)
+                                            )
+                                            withContext(Dispatchers.Main) {
+                                                Toast.makeText(context, "Added path: $trimmed", Toast.LENGTH_SHORT).show()
+                                                customPathInput = ""
                                             }
                                         }
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = MonkEmber, contentColor = MonkInk)
-                                ) {
-                                    Text("Add")
-                                }
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.ember, contentColor = colors.onAccent)
+                            ) {
+                                Text("Add", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
 
                 item {
-                    Text(
-                        text = "Blocked URL Paths (${blockedPaths.size})",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            color = MonkText
-                        )
+                    MonkSectionHeader(
+                        title = "Blocked URL Paths",
+                        trailing = { Text("${blockedPaths.size}", style = MaterialTheme.typography.labelMedium, color = colors.muted) }
                     )
                 }
 
                 if (blockedPaths.isEmpty()) {
                     item {
-                        EmptyStateCard("No URL paths blocked yet.", "Add a subpath or specific page to block addicting sections.")
+                        MonkEmptyState(
+                            title = "No URL paths blocked",
+                            subtitle = "Add a subpath or specific page to block distracting sections."
+                        )
                     }
                 } else {
                     items(blockedPaths, key = { it.pathPattern }) { pathEntity ->
                         BlockedRuleItemCard(
                             title = pathEntity.pathPattern,
-                            subtitle = if (pathEntity.isBlocked) "Blocked on 12+ browsers" else "Inactive",
+                            subtitle = if (pathEntity.isBlocked) "Blocked across supported browsers" else "Inactive",
                             isBlocked = pathEntity.isBlocked,
                             onToggleBlocked = { isBlocked ->
                                 if (!isBlocked && isStrictModeActive) {
@@ -498,87 +495,82 @@ fun WebBlockerScreen(
             }
 
             WebBlockerTab.KEYWORDS -> {
-                // Add Keyword Card
                 item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MonkCard),
-                        modifier = Modifier.border(1.dp, MonkLine, RoundedCornerShape(18.dp))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = "Aho-Corasick Keyword Blocker",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MonkText
+                    MonkSurfaceCard {
+                        Text(
+                            text = "Keyword Blocker",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.text
+                        )
+                        Text(
+                            text = "Blocks browser searches containing restricted terms with word-boundary accuracy.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.muted
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = customKeywordInput,
+                                onValueChange = { customKeywordInput = it },
+                                placeholder = { Text("e.g. casino, betting", color = colors.muted) },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = colors.ember,
+                                    unfocusedBorderColor = colors.line,
+                                    focusedTextColor = colors.text,
+                                    unfocusedTextColor = colors.text,
+                                    cursorColor = colors.ember
                                 )
                             )
-                            Text(
-                                text = "Scans search engine queries and browser omnibox in O(N+M) time with delimiter boundary enforcement to eliminate Scunthorpe false positives.",
-                                style = MaterialTheme.typography.bodySmall.copy(color = MonkMuted, fontSize = 11.sp)
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = customKeywordInput,
-                                    onValueChange = { customKeywordInput = it },
-                                    label = { Text("Keyword (e.g. vape, casino)", color = MonkMuted) },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                Button(
-                                    onClick = {
-                                        val trimmed = customKeywordInput.trim().lowercase()
-                                        if (trimmed.isNotEmpty()) {
-                                            scope.launch(Dispatchers.IO) {
-                                                database.blockedKeywordDao().insertKeyword(
-                                                    BlockedKeywordEntity(
-                                                        keyword = trimmed,
-                                                        category = "CUSTOM",
-                                                        isBlocked = true
-                                                    )
-                                                )
-                                                withContext(Dispatchers.Main) {
-                                                    Toast.makeText(context, "Added keyword: $trimmed", Toast.LENGTH_SHORT).show()
-                                                    customKeywordInput = ""
-                                                }
+                            Button(
+                                onClick = {
+                                    val trimmed = customKeywordInput.trim().lowercase()
+                                    if (trimmed.isNotEmpty()) {
+                                        scope.launch(Dispatchers.IO) {
+                                            database.blockedKeywordDao().insertKeyword(
+                                                BlockedKeywordEntity(keyword = trimmed, category = "CUSTOM", isBlocked = true)
+                                            )
+                                            withContext(Dispatchers.Main) {
+                                                Toast.makeText(context, "Added keyword: $trimmed", Toast.LENGTH_SHORT).show()
+                                                customKeywordInput = ""
                                             }
                                         }
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = MonkEmber, contentColor = MonkInk)
-                                ) {
-                                    Text("Add")
-                                }
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = colors.ember, contentColor = colors.onAccent)
+                            ) {
+                                Text("Add", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
 
                 item {
-                    Text(
-                        text = "Custom Blocked Keywords (${blockedKeywords.size})",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            color = MonkText
-                        )
+                    MonkSectionHeader(
+                        title = "Blocked Keywords",
+                        trailing = { Text("${blockedKeywords.size}", style = MaterialTheme.typography.labelMedium, color = colors.muted) }
                     )
                 }
 
                 if (blockedKeywords.isEmpty()) {
                     item {
-                        EmptyStateCard("No custom keywords blocked yet.", "Add keywords like 'casino' or 'vape' to block matching searches and URLs.")
+                        MonkEmptyState(
+                            title = "No custom keywords yet",
+                            subtitle = "Add keywords to block matching searches and URLs."
+                        )
                     }
                 } else {
                     items(blockedKeywords, key = { it.keyword }) { kwEntity ->
                         BlockedRuleItemCard(
                             title = kwEntity.keyword,
-                            subtitle = if (kwEntity.isBlocked) "Active • Word-boundary filtered" else "Inactive",
+                            subtitle = if (kwEntity.isBlocked) "Active · Word-boundary filtered" else "Inactive",
                             isBlocked = kwEntity.isBlocked,
                             onToggleBlocked = { isBlocked ->
                                 if (!isBlocked && isStrictModeActive) {
@@ -608,86 +600,76 @@ fun WebBlockerScreen(
 
             WebBlockerTab.ADULT -> {
                 item {
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MonkCard),
-                        modifier = Modifier.border(1.dp, MonkLine, RoundedCornerShape(18.dp))
-                    ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Adult Content Blocker",
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            color = MonkText
-                                        )
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = if (isAdultBlockerEnabled) "Active • 100+ Adult Terms & Top Domains Blocked" else "Disabled",
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            color = if (isAdultBlockerEnabled) MonkSage else MonkMuted,
-                                            fontSize = 12.sp
-                                        )
-                                    )
-                                }
-
-                                Switch(
-                                    checked = isAdultBlockerEnabled,
-                                    onCheckedChange = { enabled ->
-                                        if (!enabled && isStrictModeActive) {
-                                            Toast.makeText(context, "Disabling Adult Content Blocker is prohibited while Strict Mode is active.", Toast.LENGTH_LONG).show()
-                                            return@Switch
-                                        }
-                                        isAdultBlockerEnabled = enabled
-                                        prefs.isAdultBlockerEnabled = enabled
-                                        Toast.makeText(context, if (enabled) "Adult Blocker Enabled" else "Adult Blocker Disabled", Toast.LENGTH_SHORT).show()
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = MonkEmber,
-                                        checkedBorderColor = MonkEmber,
-                                        uncheckedThumbColor = MonkMuted,
-                                        uncheckedTrackColor = MonkCardAlt,
-                                        uncheckedBorderColor = MonkLine
-                                    )
+                    MonkSurfaceCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Adult Content Blocker",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.text
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = if (isAdultBlockerEnabled) "Active · 100+ explicit terms & domains blocked" else "Disabled",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isAdultBlockerEnabled) colors.sage else colors.muted
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Text(
-                                text = "What this blocks:",
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MonkText
+                            Switch(
+                                checked = isAdultBlockerEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (!enabled && isStrictModeActive) {
+                                        Toast.makeText(context, "Disabling Adult Content Blocker is prohibited while Strict Mode is active.", Toast.LENGTH_LONG).show()
+                                        return@Switch
+                                    }
+                                    isAdultBlockerEnabled = enabled
+                                    prefs.isAdultBlockerEnabled = enabled
+                                    Toast.makeText(context, if (enabled) "Adult Blocker Enabled" else "Adult Blocker Disabled", Toast.LENGTH_SHORT).show()
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = colors.onAccent,
+                                    checkedTrackColor = colors.ember,
+                                    uncheckedThumbColor = colors.muted,
+                                    uncheckedTrackColor = colors.cardAlt
                                 )
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            listOf(
-                                "Major pornography websites & explicit domains",
-                                "Explicit adult search queries across Google, Bing, Yahoo, DuckDuckGo",
-                                "Subreddits and forum paths dedicated to adult media",
-                                "Word-boundary collision protection (e.g. 'classic' and 'pass' are never blocked)"
-                            ).forEach { itemText ->
-                                Row(
-                                    modifier = Modifier.padding(vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("✓ ", color = MonkSage, fontWeight = FontWeight.Bold)
-                                    Text(
-                                        text = itemText,
-                                        style = MaterialTheme.typography.bodySmall.copy(
-                                            color = MonkMuted,
-                                            fontSize = 12.sp
-                                        )
-                                    )
-                                }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Text(
+                            text = "Protected surfaces",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.text
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        listOf(
+                            "Major adult websites & explicit domains",
+                            "Explicit search queries across Google, Bing, Yahoo, DuckDuckGo",
+                            "Subreddits and forum paths dedicated to explicit media",
+                            "Word-boundary protection (never false-triggers on normal words)"
+                        ).forEach { itemText ->
+                            Row(
+                                modifier = Modifier.padding(vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = colors.sage,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = itemText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.muted
+                                )
                             }
                         }
                     }
@@ -703,15 +685,14 @@ fun WebBlockerScreen(
                     ) {
                         Column {
                             Text(
-                                text = "Browsing Audit Log",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MonkText
-                                )
+                                text = "Browsing Log",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.text
                             )
                             Text(
-                                text = "Dwell times & visited domains (Sanitized, 0 body data)",
-                                style = MaterialTheme.typography.bodySmall.copy(color = MonkMuted, fontSize = 11.sp)
+                                text = "Stored locally on device",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.muted
                             )
                         }
 
@@ -730,7 +711,7 @@ fun WebBlockerScreen(
                                     }
                                 }
                             ) {
-                                Text("Clear", color = MonkMuted, fontSize = 12.sp)
+                                Text("Clear", color = colors.muted, fontSize = 12.sp)
                             }
                         }
                     }
@@ -738,7 +719,10 @@ fun WebBlockerScreen(
 
                 if (browsingHistory.isEmpty()) {
                     item {
-                        EmptyStateCard("No browsing history recorded yet.", "Visit websites in Chrome, Brave, or Firefox with Monk Mode active to record dwell metrics.")
+                        MonkEmptyState(
+                            title = "No browsing history yet",
+                            subtitle = "Visited and blocked pages across Chrome, Brave, and Firefox will appear here."
+                        )
                     }
                 } else {
                     items(browsingHistory, key = { it.id }) { historyEntry ->
@@ -746,10 +730,6 @@ fun WebBlockerScreen(
                     }
                 }
             }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
@@ -760,60 +740,13 @@ fun BlockedDomainItemCard(
     onToggleBlocked: (Boolean) -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MonkCard),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, MonkLine, RoundedCornerShape(18.dp))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = entity.domain,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        color = MonkText
-                    )
-                )
-                Text(
-                    text = if (entity.isBlocked) "Blocked (NXDOMAIN / 0.0.0.0)" else "Inactive",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = if (entity.isBlocked) MonkDanger else MonkMuted,
-                        fontSize = 11.sp
-                    )
-                )
-            }
-
-            Switch(
-                checked = entity.isBlocked,
-                onCheckedChange = onToggleBlocked,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = MonkEmber,
-                    checkedBorderColor = MonkEmber,
-                    uncheckedThumbColor = MonkMuted,
-                    uncheckedTrackColor = MonkCardAlt,
-                    uncheckedBorderColor = MonkLine
-                )
-            )
-
-            Spacer(modifier = Modifier.width(4.dp))
-
-            TextButton(
-                onClick = onDelete,
-                contentPadding = PaddingValues(horizontal = 4.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = MonkMuted)
-            ) {
-                Text("✕", fontWeight = FontWeight.Bold)
-            }
-        }
-    }
+    BlockedRuleItemCard(
+        title = entity.domain,
+        subtitle = if (entity.isBlocked) "Blocked" else "Inactive",
+        isBlocked = entity.isBlocked,
+        onToggleBlocked = onToggleBlocked,
+        onDelete = onDelete
+    )
 }
 
 @Composable
@@ -824,33 +757,24 @@ fun BlockedRuleItemCard(
     onToggleBlocked: (Boolean) -> Unit,
     onDelete: () -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MonkCard),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, MonkLine, RoundedCornerShape(18.dp))
-    ) {
+    val colors = MonkTheme.colors
+    MonkSurfaceCard(cornerRadius = 16.dp, contentPadding = 14.dp) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        color = MonkText
-                    )
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = if (isBlocked) MonkDanger else MonkMuted,
-                        fontSize = 11.sp
-                    )
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isBlocked) colors.danger else colors.muted
                 )
             }
 
@@ -858,23 +782,23 @@ fun BlockedRuleItemCard(
                 checked = isBlocked,
                 onCheckedChange = onToggleBlocked,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = MonkEmber,
-                    checkedBorderColor = MonkEmber,
-                    uncheckedThumbColor = MonkMuted,
-                    uncheckedTrackColor = MonkCardAlt,
-                    uncheckedBorderColor = MonkLine
+                    checkedThumbColor = colors.onAccent,
+                    checkedTrackColor = colors.ember,
+                    uncheckedThumbColor = colors.muted,
+                    uncheckedTrackColor = colors.cardAlt
                 )
             )
-
-            Spacer(modifier = Modifier.width(4.dp))
 
             TextButton(
                 onClick = onDelete,
                 contentPadding = PaddingValues(horizontal = 4.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = MonkMuted)
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.muted)
             ) {
-                Text("✕", fontWeight = FontWeight.Bold)
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Remove rule",
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
     }
@@ -882,115 +806,76 @@ fun BlockedRuleItemCard(
 
 @Composable
 fun BrowsingHistoryCard(entry: BrowsingHistoryEntity) {
+    val colors = MonkTheme.colors
     val browserName = BrowserUrlBarRegistry.getBrowserConfig(entry.browserPackage)?.browserName
         ?: entry.browserPackage.substringAfterLast('.')
     val timeFormatter = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
     val timeString = timeFormatter.format(Date(entry.timestampMs))
 
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MonkCard),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, MonkLine, RoundedCornerShape(16.dp))
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = entry.domain,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        color = MonkText
-                    )
-                )
-
-                Box(
-                    modifier = Modifier
-                        .background(
-                            color = if (entry.wasBlocked) MonkDanger.copy(alpha = 0.15f) else MonkSage.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                ) {
-                    Text(
-                        text = if (entry.wasBlocked) "BLOCKED" else "VISITED",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (entry.wasBlocked) MonkDanger else MonkSage
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
+    MonkSurfaceCard(cornerRadius = 16.dp, contentPadding = 14.dp) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
-                text = entry.fullUrl,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = MonkMuted,
-                    fontSize = 11.sp
-                ),
-                maxLines = 1
+                text = entry.domain,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (entry.wasBlocked) colors.dangerDim else colors.sageDim)
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
             ) {
                 Text(
-                    text = "$browserName  •  $timeString",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = MonkMuted.copy(alpha = 0.7f),
-                        fontSize = 10.sp
-                    )
-                )
-
-                Text(
-                    text = if (entry.wasBlocked) {
-                        "Rule: ${entry.blockReason ?: "matched"}"
-                    } else {
-                        "Dwell: ${formatDwellTime(entry.dwellTimeMs)}"
-                    },
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = if (entry.wasBlocked) MonkDanger.copy(alpha = 0.8f) else MonkText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    text = if (entry.wasBlocked) "BLOCKED" else "VISITED",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (entry.wasBlocked) colors.danger else colors.sage
                 )
             }
         }
-    }
-}
 
-@Composable
-fun EmptyStateCard(title: String, subtitle: String) {
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MonkCard),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, MonkLine, RoundedCornerShape(18.dp))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Spacer(modifier = Modifier.height(3.dp))
+
+        Text(
+            text = entry.fullUrl,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(color = MonkMuted)
+                text = "$browserName · $timeString",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                color = colors.muted
             )
-            Spacer(modifier = Modifier.height(4.dp))
+
             Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall.copy(color = MonkMuted.copy(alpha = 0.6f), fontSize = 12.sp)
+                text = if (entry.wasBlocked) {
+                    "Rule: ${entry.blockReason ?: "matched"}"
+                } else {
+                    "Dwell: ${formatDwellTime(entry.dwellTimeMs)}"
+                },
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = if (entry.wasBlocked) colors.danger else colors.text
+                )
             )
         }
     }
@@ -1021,11 +906,17 @@ private fun addDomain(
     domain: String
 ) {
     scope.launch(Dispatchers.IO) {
-        database.blockedDomainDao().upsertBlockedDomain(
-            BlockedDomainEntity(domain = domain, isBlocked = true)
-        )
-        withContext(Dispatchers.Main) {
-            Toast.makeText(context, "Added $domain", Toast.LENGTH_SHORT).show()
+        try {
+            database.blockedDomainDao().upsertBlockedDomain(
+                BlockedDomainEntity(domain = domain, isBlocked = true)
+            )
+            withContext(Dispatchers.Main) {
+                Toast.makeText(context, "Added $domain", Toast.LENGTH_SHORT).show()
+            }
+        } catch (e: IllegalArgumentException) {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(context, "Enter a valid domain (e.g. reddit.com)", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 }

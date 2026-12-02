@@ -1,5 +1,7 @@
 package com.stayfocused.app.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,8 +28,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,22 +37,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stayfocused.app.data.local.entities.FocusProfileEntity
-import com.stayfocused.app.ui.theme.MonkCard
-import com.stayfocused.app.ui.theme.MonkDanger
-import com.stayfocused.app.ui.theme.MonkEmber
-import com.stayfocused.app.ui.theme.MonkInk
-import com.stayfocused.app.ui.theme.MonkLine
-import com.stayfocused.app.ui.theme.MonkMuted
-import com.stayfocused.app.ui.theme.MonkSage
-import com.stayfocused.app.ui.theme.MonkText
+import com.stayfocused.app.ui.theme.MonkTheme
 
 /**
- * Horizontal chip row displaying all available Focus Profiles with live activation states.
+ * Horizontal pill row displaying available Focus Profiles with live activation states.
  */
 @Composable
 fun QuickProfileChipRow(
@@ -58,55 +52,29 @@ fun QuickProfileChipRow(
     onProfileClick: (FocusProfileEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Focus Profiles",
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
-                    color = MonkText
-                )
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = "• Tap to activate",
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = MonkMuted,
-                    fontSize = 11.sp
-                )
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
+    val colors = MonkTheme.colors
+    Column(modifier = modifier.fillMaxWidth()) {
         if (profiles.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, MonkLine, RoundedCornerShape(12.dp))
-                    .background(MonkCard)
+                    .clip(RoundedCornerShape(14.dp))
+                    .border(1.dp, colors.line, RoundedCornerShape(14.dp))
+                    .background(colors.card)
                     .padding(14.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Text(
                     text = "No focus profiles configured yet",
-                    style = MaterialTheme.typography.bodySmall.copy(color = MonkMuted)
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted
                 )
             }
         } else {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(horizontal = 2.dp)
+                contentPadding = PaddingValues(horizontal = 0.dp)
             ) {
                 items(profiles, key = { it.id }) { profile ->
                     ProfileChipItem(
@@ -124,39 +92,48 @@ private fun ProfileChipItem(
     profile: FocusProfileEntity,
     onClick: () -> Unit
 ) {
+    val colors = MonkTheme.colors
     val isActive = profile.isActive
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(999.dp)
 
-    val borderColor = if (isActive) MonkEmber else MonkLine
-    val containerColor = if (isActive) MonkEmber.copy(alpha = 0.16f) else MonkCard
+    val borderColor by animateColorAsState(
+        targetValue = if (isActive) colors.ember else colors.line,
+        animationSpec = tween(180),
+        label = "profileBorder"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (isActive) colors.emberDim else colors.card,
+        animationSpec = tween(180),
+        label = "profileBg"
+    )
 
     Row(
         modifier = Modifier
             .clip(shape)
-            .border(width = if (isActive) 1.5.dp else 1.dp, color = borderColor, shape = shape)
+            .border(width = 1.dp, color = borderColor, shape = shape)
             .background(containerColor)
             .clickable(onClick = onClick)
             .semantics {
                 role = Role.RadioButton
                 stateDescription = if (isActive) "Active" else "Inactive"
             }
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (isActive) {
             Box(
                 modifier = Modifier
-                    .size(8.dp)
-                    .background(MonkSage, CircleShape)
+                    .size(7.dp)
+                    .background(colors.ember, CircleShape)
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(7.dp))
         }
 
         Text(
             text = profile.name,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                color = if (isActive) MonkText else MonkMuted
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (isActive) colors.text else colors.muted
             )
         )
 
@@ -165,7 +142,7 @@ private fun ProfileChipItem(
             Icon(
                 imageVector = Icons.Default.Lock,
                 contentDescription = "Strict Mode",
-                tint = if (isActive) MonkEmber else MonkMuted,
+                tint = if (isActive) colors.ember else colors.muted,
                 modifier = Modifier.size(13.dp)
             )
         }
@@ -180,34 +157,35 @@ fun StrictLockBlockedDialog(
     targetProfile: FocusProfileEntity,
     onDismiss: () -> Unit
 ) {
+    val colors = MonkTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MonkCard,
+        containerColor = colors.card,
+        shape = RoundedCornerShape(22.dp),
         title = {
             Text(
                 text = "Profile Switch Locked",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
-                    color = MonkText
-                )
+                style = MaterialTheme.typography.headlineSmall,
+                color = colors.text
             )
         },
         text = {
             Text(
-                text = "Strict Mode is currently active and locked. Switching to \"${targetProfile.name}\" is prohibited until your current strict session finishes or is disarmed via the Strict Lock Screen.",
-                style = MaterialTheme.typography.bodyMedium.copy(color = MonkMuted)
+                text = "Strict Mode is currently active. Switching to \"${targetProfile.name}\" is locked until your strict session finishes or is disarmed from the Strict tab.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.muted
             )
         },
         confirmButton = {
             Button(
                 onClick = onDismiss,
+                shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MonkEmber,
-                    contentColor = MonkInk
+                    containerColor = colors.ember,
+                    contentColor = colors.onAccent
                 )
             ) {
-                Text("Understood")
+                Text("Understood", fontWeight = FontWeight.SemiBold)
             }
         }
     )

@@ -1,8 +1,8 @@
 package com.stayfocused.app.ui.screens
 
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,16 +19,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,23 +36,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.stayfocused.app.data.local.StayFocusedDatabase
 import com.stayfocused.app.data.local.entities.SuppressedNotificationEntity
 import com.stayfocused.app.ui.TimeFormatter
-import com.stayfocused.app.ui.theme.MonkCard
-import com.stayfocused.app.ui.theme.MonkCardAlt
-import com.stayfocused.app.ui.theme.MonkDanger
-import com.stayfocused.app.ui.theme.MonkEmber
-import com.stayfocused.app.ui.theme.MonkInk
-import com.stayfocused.app.ui.theme.MonkLine
-import com.stayfocused.app.ui.theme.MonkMuted
-import com.stayfocused.app.ui.theme.MonkText
+import com.stayfocused.app.ui.designsystem.MonkCardTone
+import com.stayfocused.app.ui.designsystem.MonkEmptyState
+import com.stayfocused.app.ui.designsystem.MonkScreenHeader
+import com.stayfocused.app.ui.designsystem.MonkSearchField
+import com.stayfocused.app.ui.designsystem.MonkStatusPill
+import com.stayfocused.app.ui.designsystem.MonkSurfaceCard
+import com.stayfocused.app.ui.theme.MonkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,16 +62,26 @@ fun NotificationVaultScreen(
     database: StayFocusedDatabase,
     modifier: Modifier = Modifier
 ) {
+    val colors = MonkTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     val notifications by database.suppressedNotificationDao().getAll().collectAsState(initial = emptyList())
     val unviewedCount by database.suppressedNotificationDao().getUnviewedCount().collectAsState(initial = 0)
     var searchQuery by remember { mutableStateOf("") }
+    val lifecycleOwner = LocalLifecycleOwner.current
     var isNotificationAccessGranted by remember { mutableStateOf(checkNotificationAccess(context)) }
 
-    LaunchedEffect(Unit) {
-        isNotificationAccessGranted = checkNotificationAccess(context)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isNotificationAccessGranted = checkNotificationAccess(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
 
     val filteredNotifications = remember(notifications, searchQuery) {
@@ -90,96 +99,61 @@ fun NotificationVaultScreen(
     }
 
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header
         item {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Vault",
-                            style = MaterialTheme.typography.headlineLarge.copy(
-                                fontFamily = FontFamily.Serif,
-                                fontWeight = FontWeight.Bold,
-                                color = MonkText
-                            )
-                        )
-                        Text(
-                            text = "Silenced distractions saved safely for later review",
-                            style = MaterialTheme.typography.bodySmall.copy(color = MonkMuted)
+            MonkScreenHeader(
+                title = "Vault",
+                subtitle = "Silenced notifications saved safely for later review",
+                trailing = if (unviewedCount > 0) {
+                    {
+                        MonkStatusPill(
+                            text = "$unviewedCount new",
+                            accentColor = colors.ember,
+                            containerColor = colors.emberDim
                         )
                     }
-
-                    if (unviewedCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .background(MonkEmber, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "$unviewedCount new",
-                                color = MonkInk,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-            }
+                } else null
+            )
         }
 
-        // Permission Warning — flat card with ember-tinted background
         if (!isNotificationAccessGranted) {
             item {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MonkEmber.copy(alpha = 0.08f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, MonkEmber.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = "Notification Access Required",
-                            fontWeight = FontWeight.SemiBold,
-                            color = MonkEmber,
-                            fontSize = 13.sp
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "To silence distracting notifications and log them to this vault, grant Notification Listener permission.",
-                            fontSize = 11.sp,
-                            color = MonkText.copy(alpha = 0.8f)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                MonkSurfaceCard(tone = MonkCardTone.Ember) {
+                    Text(
+                        text = "Notification Access Required",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.text
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Allow Notification Access so Monk Mode can silence distracting alerts and store them here.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.muted
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
                                     flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
-                                })
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(8.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MonkEmber.copy(alpha = 0.5f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MonkEmber)
-                        ) {
-                            Text("Enable Notification Listener", fontSize = 12.sp)
-                        }
+                                }
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.ember,
+                            contentColor = colors.onAccent
+                        )
+                    ) {
+                        Text("Enable Access", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
         }
 
-        // Action Buttons Row
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -195,16 +169,16 @@ fun NotificationVaultScreen(
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     enabled = unviewedCount > 0,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MonkEmber,
-                        contentColor = MonkInk,
-                        disabledContainerColor = MonkCardAlt,
-                        disabledContentColor = MonkMuted
+                        containerColor = colors.ember,
+                        contentColor = colors.onAccent,
+                        disabledContainerColor = colors.cardAlt,
+                        disabledContentColor = colors.muted
                     )
                 ) {
-                    Text("Mark All Read", fontSize = 13.sp)
+                    Text("Mark All Read", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
 
                 OutlinedButton(
@@ -217,85 +191,40 @@ fun NotificationVaultScreen(
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, MonkDanger.copy(alpha = 0.5f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MonkDanger),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, if (notifications.isNotEmpty()) colors.danger.copy(alpha = 0.45f) else colors.line),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
                     enabled = notifications.isNotEmpty()
                 ) {
-                    Text("Clear All", fontSize = 13.sp)
+                    Text("Clear All", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
 
-        // Search Filter
         item {
-            OutlinedTextField(
+            MonkSearchField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = { Text("Filter by title or app", color = MonkMuted) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(10.dp)
+                placeholder = "Filter by app, title, or message..."
             )
         }
 
-        // Notification Feed or Empty State
         if (filteredNotifications.isEmpty()) {
             item {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MonkCard),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, MonkLine, RoundedCornerShape(18.dp))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .background(MonkCardAlt, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("🔔", fontSize = 22.sp)
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = if (searchQuery.isNotBlank()) "No matching notifications" else "Vault is Clean",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = FontFamily.Serif,
-                                fontWeight = FontWeight.Bold,
-                                color = MonkText
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = if (searchQuery.isNotBlank()) {
-                                "Try searching for a different keyword or app name."
-                            } else {
-                                "Distracting notifications intercepted during active focus sessions will be safely preserved here."
-                            },
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = MonkMuted,
-                                fontSize = 12.sp
-                            ),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                        )
+                MonkEmptyState(
+                    icon = Icons.Default.NotificationsNone,
+                    title = if (searchQuery.isNotBlank()) "No matching notifications" else "Vault is clean",
+                    subtitle = if (searchQuery.isNotBlank()) {
+                        "Try searching for a different keyword or app name."
+                    } else {
+                        "Distracting notifications intercepted during active focus sessions will be safely preserved here."
                     }
-                }
+                )
             }
         } else {
             items(filteredNotifications, key = { it.id }) { notification ->
                 SuppressedNotificationItemCard(notification = notification)
             }
-        }
-
-        item {
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
@@ -304,78 +233,62 @@ fun NotificationVaultScreen(
 fun SuppressedNotificationItemCard(
     notification: SuppressedNotificationEntity
 ) {
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (!notification.isViewed) MonkCard else MonkCardAlt.copy(alpha = 0.5f)
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                1.dp,
-                if (!notification.isViewed) MonkLine else MonkLine.copy(alpha = 0.4f),
-                RoundedCornerShape(18.dp)
-            )
+    val colors = MonkTheme.colors
+    MonkSurfaceCard(
+        tone = if (!notification.isViewed) MonkCardTone.Default else MonkCardTone.Tonal,
+        cornerRadius = 16.dp,
+        contentPadding = 14.dp
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (!notification.isViewed) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .background(MonkEmber, CircleShape)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                    }
-                    Text(
-                        text = notification.appName.ifBlank { notification.packageName.substringAfterLast(".") },
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            color = MonkEmber
-                        )
+                if (!notification.isViewed) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .background(colors.ember, CircleShape)
                     )
+                    Spacer(modifier = Modifier.width(8.dp))
                 }
-
                 Text(
-                    text = TimeFormatter.formatTimeAgo(notification.postTimestamp),
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = MonkMuted,
-                        fontSize = 11.sp
-                    )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            if (!notification.title.isNullOrBlank()) {
-                Text(
-                    text = notification.title,
-                    style = MaterialTheme.typography.bodyMedium.copy(
+                    text = notification.appName.ifBlank { notification.packageName.substringAfterLast(".") },
+                    style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.SemiBold,
-                        color = MonkText
+                        color = colors.ember
                     )
                 )
-                Spacer(modifier = Modifier.height(2.dp))
             }
 
-            if (!notification.contentSnippet.isNullOrBlank()) {
-                Text(
-                    text = notification.contentSnippet,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        color = MonkMuted,
-                        fontSize = 12.sp
-                    ),
-                    maxLines = 2
-                )
-            }
+            Text(
+                text = TimeFormatter.formatTimeAgo(notification.postTimestamp),
+                style = MaterialTheme.typography.bodySmall.copy(color = colors.muted, fontSize = 11.sp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        if (!notification.title.isNullOrBlank()) {
+            Text(
+                text = notification.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.text
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+        }
+
+        if (!notification.contentSnippet.isNullOrBlank()) {
+            Text(
+                text = notification.contentSnippet,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.muted,
+                maxLines = 2
+            )
         }
     }
 }

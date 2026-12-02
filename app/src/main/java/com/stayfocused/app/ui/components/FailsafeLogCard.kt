@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,19 +21,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stayfocused.app.data.local.entities.FailsafeLogEntity
 import com.stayfocused.app.domain.FailsafeLogFormatter
-import com.stayfocused.app.ui.theme.MonkCard
-import com.stayfocused.app.ui.theme.MonkCardAlt
-import com.stayfocused.app.ui.theme.MonkDanger
-import com.stayfocused.app.ui.theme.MonkLine
-import com.stayfocused.app.ui.theme.MonkMuted
-import com.stayfocused.app.ui.theme.MonkSage
-import com.stayfocused.app.ui.theme.MonkText
+import com.stayfocused.app.ui.designsystem.MonkSurfaceCard
+import com.stayfocused.app.ui.theme.MonkTheme
 
 /**
  * Read-only Compose card rendering the append-only audit trail of all
@@ -47,85 +40,70 @@ fun FailsafeLogCard(
     logs: List<FailsafeLogEntity>,
     modifier: Modifier = Modifier
 ) {
+    val colors = MonkTheme.colors
     val formatter = remember { FailsafeLogFormatter() }
 
-    Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MonkCard),
-        modifier = modifier
-            .fillMaxWidth()
-            .border(width = 1.dp, color = MonkLine, shape = RoundedCornerShape(18.dp))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp)
+    MonkSurfaceCard(modifier = modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Failsafe Integrity Audit Log",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = FontFamily.Serif,
-                            fontWeight = FontWeight.Bold,
-                            color = MonkText
-                        )
-                    )
-                    Text(
-                        text = "Immutable audit trail of failsafe layer interactions",
-                        style = MaterialTheme.typography.bodySmall.copy(color = MonkMuted)
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .background(MonkCardAlt, RoundedCornerShape(8.dp))
-                        .border(1.dp, MonkLine, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "${logs.size} event${if (logs.size == 1) "" else "s"}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = MonkMuted,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    )
-                }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Failsafe Audit Log",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.text
+                )
+                Text(
+                    text = "Immutable trail of failsafe interactions",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted
+                )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.cardAlt)
+                    .border(1.dp, colors.line, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "${logs.size} event${if (logs.size == 1) "" else "s"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.muted
+                )
+            }
+        }
 
-            if (logs.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MonkCardAlt.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                        .border(1.dp, MonkLine, RoundedCornerShape(12.dp))
-                        .padding(16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No failsafe events recorded. All anti-tamper protections remain untouched.",
-                        style = MaterialTheme.typography.bodySmall.copy(color = MonkMuted),
-                        lineHeight = 18.sp
-                    )
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    logs.forEachIndexed { index, log ->
-                        FailsafeLogRow(log = log, formatter = formatter)
-                        if (index < logs.size - 1) {
-                            HorizontalDivider(
-                                color = MonkLine.copy(alpha = 0.5f),
-                                thickness = 1.dp,
-                                modifier = Modifier.padding(vertical = 4.dp)
-                            )
-                        }
+        Spacer(modifier = Modifier.height(14.dp))
+
+        if (logs.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(colors.cardAlt)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "No failsafe events recorded. All anti-tamper protections remain untouched.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.muted
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                logs.forEachIndexed { index, log ->
+                    FailsafeLogRow(log = log, formatter = formatter)
+                    if (index < logs.size - 1) {
+                        HorizontalDivider(
+                            color = colors.line.copy(alpha = 0.6f),
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
                     }
                 }
             }
@@ -138,7 +116,9 @@ private fun FailsafeLogRow(
     log: FailsafeLogEntity,
     formatter: FailsafeLogFormatter
 ) {
-    val statusColor = if (log.success) MonkSage else MonkDanger
+    val colors = MonkTheme.colors
+    val statusColor = if (log.success) colors.sage else colors.danger
+    val statusBg = if (log.success) colors.sageDim else colors.dangerDim
     val statusLabel = formatter.getStatusLabel(log)
     val displayName = formatter.getEventDisplayName(log.eventType)
     val dateText = formatter.formatTimestamp(log.timestamp)
@@ -147,7 +127,6 @@ private fun FailsafeLogRow(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top
     ) {
-        // Status indicator dot
         Box(
             modifier = Modifier
                 .padding(top = 5.dp)
@@ -167,14 +146,14 @@ private fun FailsafeLogRow(
                     text = displayName,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold,
-                        color = MonkText
+                        color = colors.text
                     )
                 )
 
                 Box(
                     modifier = Modifier
-                        .background(statusColor.copy(alpha = 0.15f), RoundedCornerShape(4.dp))
-                        .border(1.dp, statusColor.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(statusBg)
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
@@ -192,10 +171,7 @@ private fun FailsafeLogRow(
 
             Text(
                 text = dateText,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    color = MonkMuted,
-                    fontSize = 11.sp
-                )
+                style = MaterialTheme.typography.bodySmall.copy(color = colors.muted, fontSize = 11.sp)
             )
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -203,9 +179,8 @@ private fun FailsafeLogRow(
             Text(
                 text = log.details,
                 style = MaterialTheme.typography.bodySmall.copy(
-                    color = MonkText.copy(alpha = 0.85f),
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp
+                    color = colors.text.copy(alpha = 0.85f),
+                    fontSize = 12.sp
                 )
             )
         }

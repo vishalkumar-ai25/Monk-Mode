@@ -1,6 +1,7 @@
 package com.stayfocused.app.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -15,7 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
@@ -24,39 +26,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.stayfocused.app.ui.ProgressTier
 import com.stayfocused.app.ui.UsageDialHelper
-import com.stayfocused.app.ui.theme.MonkCardAlt
-import com.stayfocused.app.ui.theme.MonkDanger
-import com.stayfocused.app.ui.theme.MonkEmber
-import com.stayfocused.app.ui.theme.MonkMuted
-import com.stayfocused.app.ui.theme.MonkSage
-import com.stayfocused.app.ui.theme.MonkText
+import com.stayfocused.app.ui.theme.MonkTheme
 
 @Composable
 fun DailyUsageDial(
     usedMinutes: Int,
     targetMinutes: Int,
     modifier: Modifier = Modifier,
-    size: Dp = 200.dp,
-    strokeWidth: Dp = 16.dp
+    size: Dp = 184.dp,
+    strokeWidth: Dp = 14.dp
 ) {
+    val colors = MonkTheme.colors
     val progress = UsageDialHelper.calculateProgress(usedMinutes, targetMinutes)
     val animatedProgress by animateFloatAsState(
         targetValue = progress,
-        animationSpec = tween(durationMillis = 800),
+        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
         label = "progressAnimation"
     )
 
-    // Monk Mode 3-tier color logic: sage (<70%) → ember (70–90%) → danger (>90%)
     val tier = UsageDialHelper.getProgressTier(progress)
     val targetColor = when (tier) {
-        ProgressTier.NORMAL -> MonkSage
-        ProgressTier.WARNING -> MonkEmber
-        ProgressTier.CRITICAL -> MonkDanger
+        ProgressTier.NORMAL -> colors.sage
+        ProgressTier.WARNING -> colors.ember
+        ProgressTier.CRITICAL -> colors.danger
     }
 
     val animatedColor by animateColorAsState(
         targetValue = targetColor,
-        animationSpec = tween(durationMillis = 400),
+        animationSpec = tween(durationMillis = 350),
         label = "colorAnimation"
     )
 
@@ -69,53 +66,55 @@ fun DailyUsageDial(
             val canvasSize = size.toPx() - strokePx
             val topLeftOffset = strokePx / 2f
 
-            // Track circle: cardAlt color (no shadow, flat aesthetic)
+            // Track ring
             drawArc(
-                color = MonkCardAlt,
+                color = colors.cardAlt,
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
-                topLeft = androidx.compose.ui.geometry.Offset(topLeftOffset, topLeftOffset),
-                size = androidx.compose.ui.geometry.Size(canvasSize, canvasSize),
+                topLeft = Offset(topLeftOffset, topLeftOffset),
+                size = Size(canvasSize, canvasSize),
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
 
-            // Animated progress arc
-            drawArc(
-                color = animatedColor,
-                startAngle = -90f,
-                sweepAngle = animatedProgress * 360f,
-                useCenter = false,
-                topLeft = androidx.compose.ui.geometry.Offset(topLeftOffset, topLeftOffset),
-                size = androidx.compose.ui.geometry.Size(canvasSize, canvasSize),
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
+            // Progress arc
+            if (animatedProgress > 0f) {
+                drawArc(
+                    color = animatedColor,
+                    startAngle = -90f,
+                    sweepAngle = animatedProgress * 360f,
+                    useCenter = false,
+                    topLeft = Offset(topLeftOffset, topLeftOffset),
+                    size = Size(canvasSize, canvasSize),
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            }
         }
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = UsageDialHelper.formatDuration(usedMinutes),
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MonkText
+                    fontWeight = FontWeight.Bold,
+                    color = colors.text,
+                    fontFeatureSettings = "tnum"
                 )
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "of ${UsageDialHelper.formatDuration(targetMinutes)} target",
+                text = "of ${UsageDialHelper.formatDuration(targetMinutes)}",
                 style = MaterialTheme.typography.bodySmall.copy(
-                    color = MonkMuted,
+                    color = colors.muted,
                     fontSize = 12.sp
                 )
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "${(progress * 100).toInt()}% used",
+                text = "${(progress * 100).toInt()}% of budget",
                 style = MaterialTheme.typography.labelSmall.copy(
                     color = animatedColor,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum"
                 )
             )
         }

@@ -4,7 +4,6 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +19,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -31,21 +32,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.stayfocused.app.ui.theme.MonkCanvas
-import com.stayfocused.app.ui.theme.MonkCard
-import com.stayfocused.app.ui.theme.MonkCardAlt
-import com.stayfocused.app.ui.theme.MonkDanger
-import com.stayfocused.app.ui.theme.MonkEmber
-import com.stayfocused.app.ui.theme.MonkInk
-import com.stayfocused.app.ui.theme.MonkLine
-import com.stayfocused.app.ui.theme.MonkModeColorScheme
-import com.stayfocused.app.ui.theme.MonkMuted
-import com.stayfocused.app.ui.theme.MonkText
+import com.stayfocused.app.ui.designsystem.MonkSurfaceCard
+import com.stayfocused.app.ui.theme.MonkModeTheme
+import com.stayfocused.app.ui.theme.MonkTheme
 
 /**
  * Pure helper for Private DNS notice configuration, intents, and instruction steps.
@@ -80,121 +72,106 @@ fun PrivateDnsNoticeCard(
     onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .border(1.dp, MonkLine, RoundedCornerShape(16.dp)),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MonkCard)
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp)
+    val colors = MonkTheme.colors
+    MonkSurfaceCard(modifier = modifier, contentPadding = 20.dp) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(color = colors.emberDim, shape = CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Public,
+                    contentDescription = null,
+                    tint = colors.ember,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Text(
+                text = PrivateDnsNoticeHelper.EXPLANATION_TITLE,
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.text,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            text = PrivateDnsNoticeHelper.EXPLANATION_TEXT,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.muted
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        val instructions = PrivateDnsNoticeHelper.getSetupInstructions()
+        instructions.forEachIndexed { index, step ->
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.Top
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .background(
-                            color = MonkEmber.copy(alpha = 0.15f),
-                            shape = CircleShape
-                        ),
+                        .size(24.dp)
+                        .background(color = colors.emberDim, shape = CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "🌐", fontSize = 22.sp)
+                    Text(
+                        text = "${index + 1}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = colors.ember,
+                            fontWeight = FontWeight.Bold
+                        )
+                    )
                 }
 
+                Spacer(modifier = Modifier.width(12.dp))
+
                 Text(
-                    text = PrivateDnsNoticeHelper.EXPLANATION_TITLE,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = MonkText
-                    ),
+                    text = step,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.text,
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-            Text(
-                text = PrivateDnsNoticeHelper.EXPLANATION_TEXT,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    color = MonkMuted
-                )
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Instructions steps
-            val instructions = PrivateDnsNoticeHelper.getSetupInstructions()
-            instructions.forEachIndexed { index, step ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.Top
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (onDismiss != null) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.line),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.muted)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .background(
-                                color = MonkEmber.copy(alpha = 0.25f),
-                                shape = CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "${index + 1}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                color = MonkEmber,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-
-                    Text(
-                        text = step,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = MonkText
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
+                    Text(text = "Later")
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Button(
+                onClick = onOpenSettings,
+                modifier = Modifier.weight(if (onDismiss != null) 1.5f else 1f),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.ember,
+                    contentColor = colors.onAccent
+                )
             ) {
-                if (onDismiss != null) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MonkLine),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MonkMuted)
-                    ) {
-                        Text(text = "Later")
-                    }
-                }
-
-                Button(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.weight(if (onDismiss != null) 1.5f else 1f),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MonkEmber,
-                        contentColor = MonkInk
-                    )
-                ) {
-                    Text(text = "Open Network Settings", fontWeight = FontWeight.SemiBold)
-                }
+                Text(text = "Open Network Settings", fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -209,10 +186,11 @@ fun PrivateDnsSetupScreen(
     onContinue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    MaterialTheme(colorScheme = MonkModeColorScheme) {
+    MonkModeTheme {
+        val colors = MonkTheme.colors
         Surface(
             modifier = modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
+            color = colors.canvas
         ) {
             Column(
                 modifier = Modifier
@@ -228,37 +206,35 @@ fun PrivateDnsSetupScreen(
                 ) {
                     Spacer(modifier = Modifier.height(32.dp))
 
-                    // Icon
                     Box(
                         modifier = Modifier
                             .size(72.dp)
-                            .background(
-                                color = MonkEmber.copy(alpha = 0.15f),
-                                shape = CircleShape
-                            ),
+                            .background(color = colors.emberDim, shape = CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text = "🔒", fontSize = 36.sp)
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = null,
+                            tint = colors.ember,
+                            modifier = Modifier.size(32.dp)
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(24.dp))
 
                     Text(
                         text = "Website Protection Setup",
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = MonkText
-                        ),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = colors.text,
                         textAlign = TextAlign.Center
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "Configure Private DNS so Stay Focused can filter blocked domains.",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            color = MonkMuted
-                        ),
+                        text = "Configure Private DNS so Monk Mode can filter blocked domains.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.muted,
                         textAlign = TextAlign.Center
                     )
 
@@ -279,8 +255,8 @@ fun PrivateDnsSetupScreen(
                         onClick = onContinue,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MonkEmber,
-                            contentColor = MonkInk
+                            containerColor = colors.ember,
+                            contentColor = colors.onAccent
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
