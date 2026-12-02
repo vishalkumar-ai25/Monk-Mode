@@ -17,11 +17,15 @@ import com.stayfocused.app.ui.MainActivity
 import com.stayfocused.app.vpn.dns.DnsPacketParser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
@@ -193,6 +197,7 @@ class DnsVpnService : VpnService() {
 
     private var vpnInterface: ParcelFileDescriptor? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val dnsQuerySemaphore = Semaphore(permits = 32)
     @Volatile
     private var blockedDomains: Set<String> = emptySet()
 
@@ -255,24 +260,26 @@ class DnsVpnService : VpnService() {
 
                     val rawPacket = packetBuffer.copyOf(bytesRead)
 
-                    // Launch concurrent worker for each DNS packet so no query blocks another
+                    // Bound concurrent DNS resolution workers to prevent socket/FD exhaustion during bursts
                     serviceScope.launch(Dispatchers.IO) {
-                        try {
-                            val responsePacket = processDnsPacket(
-                                rawPacket = rawPacket,
-                                blockedDomains = blockedDomains,
-                                upstreamResolver = { queryPayload ->
-                                    resolveUpstream(queryPayload)
-                                }
-                            )
+                        dnsQuerySemaphore.withPermit {
+                            try {
+                                val responsePacket = processDnsPacket(
+                                    rawPacket = rawPacket,
+                                    blockedDomains = blockedDomains,
+                                    upstreamResolver = { queryPayload ->
+                                        resolveUpstream(queryPayload)
+                                    }
+                                )
 
-                            if (responsePacket != null) {
-                                synchronized(writeLock) {
-                                    outputStream.write(responsePacket)
+                                if (responsePacket != null) {
+                                    synchronized(writeLock) {
+                                        outputStream.write(responsePacket)
+                                    }
                                 }
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Error handling DNS query packet", e)
                             }
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Error handling DNS query packet", e)
                         }
                     }
                 }
@@ -426,7 +433,7 @@ class DnsVpnService : VpnService() {
 
     private fun stopVpn() {
         isVpnRunning = false
-        serviceScope.cancel()
+        serviceScope.coroutineContext[Job]?.cancelChildren()
         try {
             vpnInterface?.close()
         } catch (e: Exception) {
@@ -440,6 +447,7 @@ class DnsVpnService : VpnService() {
 
     override fun onDestroy() {
         stopVpn()
+        serviceScope.cancel()
         super.onDestroy()
     }
 

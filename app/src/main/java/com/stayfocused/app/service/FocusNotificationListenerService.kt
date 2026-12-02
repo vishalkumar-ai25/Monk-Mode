@@ -5,6 +5,8 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.stayfocused.app.data.local.StayFocusedDatabase
+import com.stayfocused.app.data.local.entities.AppLimitEntity
+import com.stayfocused.app.data.local.entities.FocusProfileWithRules
 import com.stayfocused.app.data.local.entities.SuppressedNotificationEntity
 import com.stayfocused.app.notification.NotificationDecisionEngine
 import com.stayfocused.app.notification.NotificationInfo
@@ -25,6 +27,28 @@ open class FocusNotificationListenerService : NotificationListenerService() {
 
     companion object {
         private const val TAG = "FocusNotification"
+
+        /**
+         * Computes the lowercase set of package names whose notifications should be suppressed
+         * based on manual shields, exceeded time/launch quotas, and active focus profiles.
+         */
+        internal fun computeBlockedNotificationPackages(
+            limits: List<AppLimitEntity>,
+            profilesWithRules: List<FocusProfileWithRules>
+        ): Set<String> {
+            val limitBlocked = limits.filter { limit ->
+                limit.isBlocked ||
+                    (limit.dailyTimeLimitMinutes > 0 && limit.currentDayUsageMs >= limit.dailyTimeLimitMinutes * 60_000L) ||
+                    (limit.dailyLaunchLimit > 0 && limit.currentDayLaunches >= limit.dailyLaunchLimit)
+            }.map { it.packageName.lowercase() }
+
+            val profileBlocked = profilesWithRules
+                .filter { it.profile.isActive }
+                .flatMap { it.blockedPackages }
+                .map { it.packageName.lowercase() }
+
+            return (limitBlocked + profileBlocked).toSet()
+        }
     }
 
     var decisionEngine: NotificationDecisionEngine = NotificationDecisionEngine()
@@ -68,14 +92,15 @@ open class FocusNotificationListenerService : NotificationListenerService() {
     private fun observeAppLimits() {
         val db = database ?: return
         serviceScope.launch {
-            db.appLimitDao().getAllAppLimits()
-                .catch { e -> Log.e(TAG, "Error observing app limits for notifications", e) }
-                .collectLatest { limits ->
-                    cachedBlockedPackages = limits.filter { limit ->
-                        (limit.isBlocked && limit.dailyTimeLimitMinutes == 0 && limit.dailyLaunchLimit == 0) ||
-                            (limit.dailyTimeLimitMinutes > 0 && limit.currentDayUsageMs >= limit.dailyTimeLimitMinutes * 60_000L) ||
-                            (limit.dailyLaunchLimit > 0 && limit.currentDayLaunches >= limit.dailyLaunchLimit)
-                    }.map { it.packageName }.toSet()
+            kotlinx.coroutines.flow.combine(
+                db.appLimitDao().getAllAppLimits(),
+                db.focusProfileDao().getAllProfilesWithRules()
+            ) { limits, profilesWithRules ->
+                computeBlockedNotificationPackages(limits, profilesWithRules)
+            }
+                .catch { e -> Log.e(TAG, "Error observing blocked packages for notifications", e) }
+                .collectLatest { combinedBlocked ->
+                    cachedBlockedPackages = combinedBlocked
                 }
         }
     }
@@ -93,7 +118,7 @@ open class FocusNotificationListenerService : NotificationListenerService() {
             channelId = notification.channelId
         )
 
-        val isBlocked = packageName in cachedBlockedPackages
+        val isBlocked = packageName.lowercase() in cachedBlockedPackages || packageName in cachedBlockedPackages
         val result = decisionEngine.shouldSuppressNotification(
             notification = info,
             isPackageBlocked = isBlocked,

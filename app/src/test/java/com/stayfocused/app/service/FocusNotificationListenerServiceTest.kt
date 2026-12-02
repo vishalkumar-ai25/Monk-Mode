@@ -2,10 +2,15 @@ package com.stayfocused.app.service
 
 import android.app.Notification
 import android.service.notification.StatusBarNotification
+import com.stayfocused.app.data.local.entities.AppLimitEntity
+import com.stayfocused.app.data.local.entities.FocusProfileEntity
+import com.stayfocused.app.data.local.entities.FocusProfileWithRules
+import com.stayfocused.app.data.local.entities.ProfileBlockedPackageEntity
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -124,5 +129,56 @@ class FocusNotificationListenerServiceTest {
         service.onNotificationPosted(mockSbn)
 
         assertTrue(service.canceledKeys.isEmpty())
+    }
+
+    @Test
+    fun testComputeBlockedPackagesIncludesManuallyShieldedAppWithConfiguredLimits() {
+        val limits = listOf(
+            AppLimitEntity(
+                packageName = "com.Instagram.Android",
+                appName = "Instagram",
+                dailyTimeLimitMinutes = 30,
+                dailyLaunchLimit = 5,
+                isBlocked = true,
+                currentDayUsageMs = 0L,
+                currentDayLaunches = 0
+            ),
+            AppLimitEntity(
+                packageName = "com.youtube",
+                appName = "YouTube",
+                dailyTimeLimitMinutes = 15,
+                isBlocked = false,
+                currentDayUsageMs = 15 * 60_000L
+            ),
+            AppLimitEntity(
+                packageName = "com.reddit",
+                appName = "Reddit",
+                dailyTimeLimitMinutes = 30,
+                dailyLaunchLimit = 5,
+                isBlocked = false,
+                currentDayUsageMs = 60_000L,
+                currentDayLaunches = 1
+            )
+        )
+        val profiles = listOf(
+            FocusProfileWithRules(
+                profile = FocusProfileEntity(id = 1L, name = "Deep Work", isActive = true),
+                blockedPackages = listOf(ProfileBlockedPackageEntity(profileId = 1L, packageName = "com.X.App")),
+                blockedDomains = emptyList()
+            ),
+            FocusProfileWithRules(
+                profile = FocusProfileEntity(id = 2L, name = "Weekend", isActive = false),
+                blockedPackages = listOf(ProfileBlockedPackageEntity(profileId = 2L, packageName = "com.netflix")),
+                blockedDomains = emptyList()
+            )
+        )
+
+        val blocked = FocusNotificationListenerService.computeBlockedNotificationPackages(limits, profiles)
+
+        assertTrue(blocked.contains("com.instagram.android"))
+        assertTrue(blocked.contains("com.youtube"))
+        assertTrue(blocked.contains("com.x.app"))
+        assertFalse(blocked.contains("com.reddit"))
+        assertFalse(blocked.contains("com.netflix"))
     }
 }

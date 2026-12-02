@@ -223,6 +223,11 @@ class WatchdogWorker(
         if (allLimits.any { it.lastResetTimestamp < startOfToday }) {
             Log.i(TAG, "Detected missed midnight reset from previous day; executing failsafe reset")
             appLimitDao.resetDailyUsage(now)
+            try {
+                database.shortFormRuleDao().resetAllDailyScrolls()
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to reset short-form scroll counters during watchdog midnight catchup", e)
+            }
         }
 
         // 2. Reconcile daily usage stats from midnight to now

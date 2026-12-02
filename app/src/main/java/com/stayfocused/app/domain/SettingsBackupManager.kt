@@ -127,10 +127,17 @@ class SettingsBackupManager(
                     dailyTimeLimitMinutes = item.dailyTimeLimitMinutes,
                     dailyLaunchLimit = item.dailyLaunchLimit,
                     isBlocked = item.isBlocked,
-                    // Anti-Tamper: Preserve today's consumed screen time and launches
+                    // Anti-Tamper: Preserve today's consumed screen time, launches, cooldowns, and goals
                     currentDayUsageMs = existing?.currentDayUsageMs ?: 0L,
                     currentDayLaunches = existing?.currentDayLaunches ?: 0,
-                    lastResetTimestamp = existing?.lastResetTimestamp ?: System.currentTimeMillis()
+                    lastResetTimestamp = existing?.lastResetTimestamp ?: System.currentTimeMillis(),
+                    sessionAllowanceMinutes = existing?.sessionAllowanceMinutes ?: 0,
+                    cooldownDurationMinutes = existing?.cooldownDurationMinutes ?: 0,
+                    cooldownStartElapsedRealtime = existing?.cooldownStartElapsedRealtime ?: 0L,
+                    cooldownActiveUntilWallMs = existing?.cooldownActiveUntilWallMs ?: 0L,
+                    cooldownBootCount = existing?.cooldownBootCount ?: -1,
+                    goalPackageName = existing?.goalPackageName,
+                    goalDurationMinutes = existing?.goalDurationMinutes ?: 0
                 )
                 appLimitDao.upsertAppLimit(entity)
             }

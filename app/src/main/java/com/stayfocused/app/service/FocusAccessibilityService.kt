@@ -903,7 +903,7 @@ class FocusAccessibilityService : AccessibilityService() {
         serviceScope.launch {
             try {
                 db.appLimitDao().updateUsageAndLaunches(
-                    packageName = packageName,
+                    packageName = limit.packageName,
                     usageMs = usageMs,
                     launches = limit.currentDayLaunches
                 )
@@ -1020,42 +1020,55 @@ class FocusAccessibilityService : AccessibilityService() {
 
                 val root = rootInActiveWindow
                 if (root != null) {
-                    // Depth-bounded traversal collecting headers, pane titles, and window items
-                    var visitedNodes = 0
-                    fun collectTexts(node: android.view.accessibility.AccessibilityNodeInfo?, depth: Int) {
-                        if (node == null || depth > 12 || gathered.size >= 40 || visitedNodes >= 40) return
-                        visitedNodes++
-                        checkAndAdd(node.text)
-                        checkAndAdd(node.contentDescription)
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                            checkAndAdd(node.paneTitle)
-                        }
-                        val childCount = node.childCount
-                        for (i in 0 until childCount) {
-                            if (gathered.size >= 40 || visitedNodes >= 40) break
-                            try {
-                                val child = node.getChild(i)
-                                collectTexts(child, depth + 1)
-                            } catch (_: Throwable) {
-                                continue
+                    try {
+                        // Depth-bounded traversal collecting headers, pane titles, and window items
+                        var visitedNodes = 0
+                        fun collectTexts(node: android.view.accessibility.AccessibilityNodeInfo?, depth: Int) {
+                            if (node == null || depth > 12 || gathered.size >= 40 || visitedNodes >= 40) return
+                            visitedNodes++
+                            checkAndAdd(node.text)
+                            checkAndAdd(node.contentDescription)
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                                checkAndAdd(node.paneTitle)
+                            }
+                            val childCount = node.childCount
+                            for (i in 0 until childCount) {
+                                if (gathered.size >= 40 || visitedNodes >= 40) break
+                                var child: android.view.accessibility.AccessibilityNodeInfo? = null
+                                try {
+                                    child = node.getChild(i)
+                                    collectTexts(child, depth + 1)
+                                } catch (_: Throwable) {
+                                    continue
+                                } finally {
+                                    try { child?.recycle() } catch (_: Throwable) {}
+                                }
                             }
                         }
-                    }
 
-                    collectTexts(root, 0)
+                        collectTexts(root, 0)
 
-                    // Fast indexed text lookup for Monk Mode tokens if not encountered in traversal
-                    if (!foundSelf) {
-                        for (token in selfTokens) {
-                            try {
-                                val matchedNodes = root.findAccessibilityNodeInfosByText(token)
-                                if (!matchedNodes.isNullOrEmpty()) {
-                                    foundSelf = true
-                                    gathered.add(token)
-                                    break
+                        // Fast indexed text lookup for Monk Mode tokens if not encountered in traversal
+                        if (!foundSelf) {
+                            for (token in selfTokens) {
+                                var matchedNodes: List<android.view.accessibility.AccessibilityNodeInfo>? = null
+                                try {
+                                    matchedNodes = root.findAccessibilityNodeInfosByText(token)
+                                    if (!matchedNodes.isNullOrEmpty()) {
+                                        foundSelf = true
+                                        gathered.add(token)
+                                        break
+                                    }
+                                } catch (_: Throwable) {
+                                } finally {
+                                    matchedNodes?.forEach { n ->
+                                        try { n.recycle() } catch (_: Throwable) {}
+                                    }
                                 }
-                            } catch (_: Throwable) {}
+                            }
                         }
+                    } finally {
+                        try { root.recycle() } catch (_: Throwable) {}
                     }
                 }
                 gathered

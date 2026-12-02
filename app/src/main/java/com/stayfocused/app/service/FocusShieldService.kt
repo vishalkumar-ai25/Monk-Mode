@@ -39,7 +39,7 @@ class FocusShieldService : Service() {
         const val ACTION_START_SHIELD = "com.stayfocused.app.action.START_SHIELD"
         const val ACTION_STOP_SHIELD = "com.stayfocused.app.action.STOP_SHIELD"
         const val NOTIFICATION_CHANNEL_ID = "monk_mode_focus_shield"
-        const val NOTIFICATION_ID = 3001
+        const val NOTIFICATION_ID = 3002
 
         @Volatile
         var isRunning: Boolean = false

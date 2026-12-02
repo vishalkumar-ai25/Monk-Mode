@@ -119,4 +119,12 @@ class FocusShieldServiceTest {
             ?: shadowNm.allNotifications.firstOrNull()
         assertNotNull("Foreground notification must be posted on API 33", notification)
     }
+
+    @Test
+    fun testNotificationId_doesNotCollideWithDnsVpnService() {
+        assertTrue(
+            "FocusShieldService and DnsVpnService must use distinct foreground notification IDs",
+            FocusShieldService.NOTIFICATION_ID != com.stayfocused.app.vpn.DnsVpnService.NOTIFICATION_ID
+        )
+    }
 }

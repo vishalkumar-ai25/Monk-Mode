@@ -81,7 +81,9 @@ class UsageStatsTracker(
             if (eventUsage != null) {
                 return eventUsage
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("UsageStatsTracker", "Tier 1 queryUsageFromEvents failed; falling back to Tier 2", e)
+        }
 
         // Tier 2: Pre-aggregated system totals (fallback only if Tier 1 queryEvents threw or failed)
         try {
@@ -94,7 +96,9 @@ class UsageStatsTracker(
             if (result.isNotEmpty()) {
                 return result
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("UsageStatsTracker", "Tier 2 queryAndAggregateUsageStats failed; falling back to Tier 3", e)
+        }
 
         // Tier 3: Fallback using INTERVAL_DAILY
         try {
@@ -103,13 +107,16 @@ class UsageStatsTracker(
                 val result = aggregateUsageStats(statsList)
                 if (result.isNotEmpty()) return result
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("UsageStatsTracker", "Tier 3 INTERVAL_DAILY queryUsageStats failed; falling back to Tier 4", e)
+        }
 
         // Tier 4: Fallback using finest available interval (INTERVAL_BEST)
         return try {
             val statsList = manager.queryUsageStats(UsageStatsManager.INTERVAL_BEST, startTime, endTime)
             if (!statsList.isNullOrEmpty()) aggregateUsageStats(statsList) else emptyMap()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("UsageStatsTracker", "Tier 4 INTERVAL_BEST queryUsageStats failed; returning empty map", e)
             emptyMap()
         }
     }

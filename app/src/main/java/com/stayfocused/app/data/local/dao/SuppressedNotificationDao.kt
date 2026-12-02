@@ -13,8 +13,8 @@ interface SuppressedNotificationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(notification: SuppressedNotificationEntity): Long
 
-    @Query("SELECT * FROM suppressed_notifications ORDER BY postTimestamp DESC")
-    fun getAll(): Flow<List<SuppressedNotificationEntity>>
+    @Query("SELECT * FROM suppressed_notifications ORDER BY postTimestamp DESC LIMIT :limit")
+    fun getAll(limit: Int = 250): Flow<List<SuppressedNotificationEntity>>
 
     @Query("SELECT COUNT(*) FROM suppressed_notifications WHERE isViewed = 0")
     fun getUnviewedCount(): Flow<Int>
